@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# dark-souls-bench
+results/
+saves/*.sl2
+calibration/
