@@ -122,7 +122,7 @@ class GamepadController:
 class VGamepadPad:
     """Real virtual pad via vgamepad (requires the ViGEmBus driver on Windows)."""
 
-    def __init__(self):
+    def __init__(self) -> None:
         import vgamepad as vg
 
         self._vg = vg

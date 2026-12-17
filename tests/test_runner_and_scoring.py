@@ -68,7 +68,8 @@ def test_recorder_and_report(tmp_path, easy):
     results = run_gauntlet(MockBackend(), make_agent("scripted"), [easy], 2, recorder=rec)
     rec.finish(results)
     meta, attempts = load_run(tmp_path / "run1")
-    assert len(attempts) == 2 and meta["backend"] == "mock"
+    assert len(attempts) == 2
+    assert meta["backend"] == "mock"
     assert (tmp_path / "run1" / "steps" / "easy_1.jsonl").exists()
     assert any((tmp_path / "run1" / "frames").rglob("*.jpg"))
     summary = json.loads((tmp_path / "run1" / "summary.json").read_text())

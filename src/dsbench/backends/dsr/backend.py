@@ -14,7 +14,7 @@ from __future__ import annotations
 import logging
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import yaml
 
@@ -22,6 +22,9 @@ from ...scenarios import Scenario
 from ...types import Action, GameState
 from .gamepad import GamepadController, Pad
 from .pixels import PixelConfig, PixelReading, read_pixels
+
+if TYPE_CHECKING:
+    from PIL.Image import Image
 
 log = logging.getLogger(__name__)
 
@@ -31,7 +34,7 @@ RESPAWN_WAIT_S = 9.0
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
-    cfg = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
+    cfg: dict[str, Any] = yaml.safe_load(DEFAULT_CONFIG.read_text(encoding="utf-8"))
     if path:
         override = yaml.safe_load(Path(path).read_text(encoding="utf-8")) or {}
         cfg.update(override)
@@ -103,7 +106,7 @@ class DSRBackend:
         self.tracker = FightTracker(int(self.cfg.get("bar_gone_frames", 3)))
         self.at_title = True
         self.estus = 0
-        self._frame = None
+        self._frame: Image | None = None
         self._frame_at = 0.0
 
     # -- helpers ---------------------------------------------------------------------
@@ -113,7 +116,7 @@ class DSRBackend:
             self.pad.tap(button)
             time.sleep(float(wait))
 
-    def _grab(self, max_age: float = 0.05):
+    def _grab(self, max_age: float = 0.05) -> Image:
         now = time.monotonic()
         if self._frame is None or now - self._frame_at > max_age:
             self._frame = self.capture.grab()
@@ -149,12 +152,15 @@ class DSRBackend:
         stam, stam_max = r.player_stamina, 1.0
         if self.memory:
             vals = {k: self.memory.read(k) for k in self.memory.available()}
-            if vals.get("player_hp") is not None and vals.get("player_hp_max"):
-                hp, hp_max = vals["player_hp"], vals["player_hp_max"]
-            if vals.get("boss_hp") is not None and vals.get("boss_hp_max"):
-                boss, boss_max = vals["boss_hp"], vals["boss_hp_max"]
-            if vals.get("player_stamina") is not None and vals.get("player_stamina_max"):
-                stam, stam_max = vals["player_stamina"], vals["player_stamina_max"]
+            php, phm = vals.get("player_hp"), vals.get("player_hp_max")
+            if php is not None and phm:
+                hp, hp_max = php, phm
+            bhp, bhm = vals.get("boss_hp"), vals.get("boss_hp_max")
+            if bhp is not None and bhm:
+                boss, boss_max = bhp, bhm
+            sp, spm = vals.get("player_stamina"), vals.get("player_stamina_max")
+            if sp is not None and spm:
+                stam, stam_max = sp, spm
         return GameState(
             player_hp=hp,
             player_hp_max=hp_max,

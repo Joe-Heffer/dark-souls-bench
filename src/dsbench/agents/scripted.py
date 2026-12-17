@@ -7,6 +7,8 @@ in, hit twice, roll away, heal when low.
 
 from __future__ import annotations
 
+from typing import Any
+
 from ..scenarios import Scenario
 from ..types import Action, AgentDecision, Observation
 
@@ -14,7 +16,7 @@ from ..types import Action, AgentDecision, Observation
 class ScriptedAgent:
     name = "scripted"
 
-    def describe(self) -> dict:
+    def describe(self) -> dict[str, Any]:
         return {"agent": self.name}
 
     def reset(self, scenario: Scenario) -> None:
@@ -30,9 +32,12 @@ class ScriptedAgent:
             return AgentDecision(
                 [Action.make("roll", "back"), Action.make("use_item")], note="heal"
             )
-        if s.player_stamina is not None and s.player_stamina_max:
-            if s.player_stamina / s.player_stamina_max < 0.45:
-                return AgentDecision([Action.make("move", "back", 600)], note="recover stamina")
+        if (
+            s.player_stamina is not None
+            and s.player_stamina_max
+            and s.player_stamina / s.player_stamina_max < 0.45
+        ):
+            return AgentDecision([Action.make("move", "back", 600)], note="recover stamina")
         self.cycle += 1
         return AgentDecision(
             [

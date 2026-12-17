@@ -7,8 +7,12 @@ resolution once calibrated with `dsbench calibrate` (16:9, HUD on).
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any, cast
+
+if TYPE_CHECKING:
+    from PIL.Image import Image
 
 Region = tuple[float, float, float, float]  # x0, y0, x1, y1 as fractions
 
@@ -43,7 +47,7 @@ def _is_gold(p: tuple[int, int, int]) -> bool:
     return r > 150 and g > 110 and b < 0.6 * g and r >= g
 
 
-def _crop(img, region: Region):
+def _crop(img: Image, region: Region) -> Image:
     w, h = img.size
     x0, y0, x1, y1 = region
     return img.crop(
@@ -56,7 +60,9 @@ def _crop(img, region: Region):
     )
 
 
-def bar_fraction(img, region: Region, predicate=_is_red) -> float:
+def bar_fraction(
+    img: Image, region: Region, predicate: Callable[[tuple[int, int, int]], bool] = _is_red
+) -> float:
     """Fraction of a left-to-right bar that is filled.
 
     A column counts as filled when most pixels in it match the colour; the
@@ -66,15 +72,18 @@ def bar_fraction(img, region: Region, predicate=_is_red) -> float:
     crop = _crop(img, region).convert("RGB")
     w, h = crop.size
     px = crop.load()
+    assert px is not None
     rightmost = -1
     for x in range(w):
-        hits = sum(1 for y in range(h) if predicate(px[x, y]))
+        hits = sum(1 for y in range(h) if predicate(cast("tuple[int, int, int]", px[x, y])))
         if hits * 2 >= h:
             rightmost = x
     return (rightmost + 1) / w if w else 0.0
 
 
-def colour_ratio(img, region: Region, predicate) -> float:
+def colour_ratio(
+    img: Image, region: Region, predicate: Callable[[tuple[int, int, int]], bool]
+) -> float:
     raw = _crop(img, region).convert("RGB").tobytes()
     n = len(raw) // 3
     hits = sum(1 for i in range(0, n * 3, 3) if predicate((raw[i], raw[i + 1], raw[i + 2])))
@@ -90,7 +99,7 @@ class PixelReading:
     victory_banner: bool
 
 
-def read_pixels(img, cfg: PixelConfig) -> PixelReading:
+def read_pixels(img: Image, cfg: PixelConfig) -> PixelReading:
     return PixelReading(
         player_hp=bar_fraction(img, cfg.player_hp, _is_red),
         player_stamina=bar_fraction(img, cfg.player_stamina, _is_green),
@@ -100,7 +109,7 @@ def read_pixels(img, cfg: PixelConfig) -> PixelReading:
     )
 
 
-def draw_regions(img, cfg: PixelConfig):
+def draw_regions(img: Image, cfg: PixelConfig) -> Image:
     """Return a copy of the image with the configured regions outlined."""
     from PIL import ImageDraw
 

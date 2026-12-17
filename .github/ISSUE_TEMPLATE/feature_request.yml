@@ -1,0 +1,15 @@
+name: Feature request
+description: Suggest an agent, scenario, metric or backend change
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like to see
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: What problem does it solve, and does it change how results are compared?

@@ -1,5 +1,9 @@
 # Dark Souls Bench
 
+[![CI](https://github.com/Joe-Heffer/dark-souls-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/Joe-Heffer/dark-souls-bench/actions/workflows/ci.yml)
+[![Python 3.11+](https://img.shields.io/badge/python-3.11%2B-blue.svg)](pyproject.toml)
+[![Licence: MIT](https://img.shields.io/badge/licence-MIT-green.svg)](LICENSE)
+
 An AI evaluation: can a model beat the bosses of *Dark Souls Remastered*?
 
 The agent sees the game screen (and optionally a few HUD numbers), and controls the character through a virtual gamepad. The game runs in real time and does not pause while the model thinks, so the benchmark tests visual understanding, timing and decision speed together.
@@ -78,6 +82,15 @@ scenarios/       gauntlet.yaml
 saves/           checkpoint saves (not committed; see saves/README.md)
 docs/            methodology.md, setup-windows.md
 ```
+
+## Development
+
+```bash
+make install   # dependencies and pre-commit hooks
+make check     # lint, strict mypy, tests with coverage
+```
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for more, and [`CHANGELOG.md`](CHANGELOG.md) for releases.
 
 ## Status
 

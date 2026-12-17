@@ -159,7 +159,7 @@ class ClaudeAgent:
         self.scenario: Scenario | None = None
         self.frames: deque[bytes] = deque(maxlen=self.frames_in_context)
 
-    def describe(self) -> dict:
+    def describe(self) -> dict[str, Any]:
         return {
             "agent": self.name,
             "model": self.model,

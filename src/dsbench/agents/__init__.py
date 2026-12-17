@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 from .base import Agent
 
 
-def make_agent(name: str, **kwargs) -> Agent:
+def make_agent(name: str, **kwargs: Any) -> Agent:
     if name == "random":
         from .random_agent import RandomAgent
 

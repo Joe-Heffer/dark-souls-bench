@@ -38,4 +38,6 @@ def test_round_trip():
 def test_hud_text():
     s = GameState(player_hp=50, player_hp_max=100, boss_hp=1, boss_hp_max=4, estus=3)
     text = s.hud_text()
-    assert "Player HP: 50%" in text and "Boss HP: 25%" in text and "Estus flasks left: 3" in text
+    assert "Player HP: 50%" in text
+    assert "Boss HP: 25%" in text
+    assert "Estus flasks left: 3" in text

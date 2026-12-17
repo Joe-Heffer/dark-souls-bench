@@ -54,8 +54,10 @@ def test_held_and_trigger_actions():
             Action.make("move", "forward_left", 400),
         ]
     )
-    assert ("press", "LB") in pad.events and 0.8 in slept
-    assert ("trigger", "RT", 1.0) in pad.events and ("trigger", "RT", 0.0) in pad.events
+    assert ("press", "LB") in pad.events
+    assert 0.8 in slept
+    assert ("trigger", "RT", 1.0) in pad.events
+    assert ("trigger", "RT", 0.0) in pad.events
     assert ("trigger", "LT", 1.0) in pad.events
     assert ("ls", -0.71, 0.71) in pad.events
     assert pad.events[-1] == ("reset",)
@@ -78,7 +80,8 @@ def test_pixel_bars_and_banners():
     assert abs(r.player_hp - 0.5) < 0.03
     assert abs(r.player_stamina - 0.75) < 0.03
     assert abs(r.boss_hp - 0.25) < 0.03
-    assert not r.death_banner and not r.victory_banner
+    assert not r.death_banner
+    assert not r.victory_banner
 
     fill(cfg.death_banner, 0.3, (170, 20, 20))
     assert read_pixels(img, cfg).death_banner
@@ -90,7 +93,8 @@ def test_fight_tracker_win_by_bar_disappearing():
     assert not t.won
     t.update(PixelReading(0.8, 1.0, 0.0, False, False))
     t.update(PixelReading(0.8, 1.0, 0.0, False, False))
-    assert t.won and not t.dead
+    assert t.won
+    assert not t.dead
 
 
 def test_fight_tracker_death():
@@ -98,7 +102,8 @@ def test_fight_tracker_death():
     t.update(PixelReading(0.3, 1.0, 0.5, False, False))
     t.update(PixelReading(0.0, 0.0, 0.5, False, False))
     t.update(PixelReading(0.0, 0.0, 0.5, False, False))
-    assert t.dead and not t.won
+    assert t.dead
+    assert not t.won
 
 
 def test_save_manager_backs_up_and_restores(tmp_path):

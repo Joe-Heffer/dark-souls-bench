@@ -5,6 +5,18 @@ description = "An AI evaluation: can a model beat Dark Souls Remastered bosses?"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
+authors = [{ name = "Joe Heffer" }]
+keywords = ["benchmark", "evaluation", "llm", "agents", "dark-souls"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Typing :: Typed",
+]
 dependencies = [
     "pillow>=10.0",
     "pyyaml>=6.0",
@@ -19,11 +31,23 @@ windows = [
     "pywin32>=306; sys_platform == 'win32'",
 ]
 
+[project.urls]
+Homepage = "https://github.com/Joe-Heffer/dark-souls-bench"
+Issues = "https://github.com/Joe-Heffer/dark-souls-bench/issues"
+Changelog = "https://github.com/Joe-Heffer/dark-souls-bench/blob/main/CHANGELOG.md"
+
 [project.scripts]
 dsbench = "dsbench.cli:main"
 
 [dependency-groups]
-dev = ["pytest>=8.0", "ruff>=0.6"]
+dev = [
+    "mypy>=1.10",
+    "pre-commit>=3.7",
+    "pytest>=8.0",
+    "pytest-cov>=5.0",
+    "ruff>=0.6",
+    "types-PyYAML>=6.0",
+]
 
 [build-system]
 requires = ["hatchling"]
@@ -37,7 +61,33 @@ line-length = 100
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP", "B"]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF", "PT", "C4", "PTH"]
+# The report deliberately uses an en dash for missing values.
+ignore = ["RUF001"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["RUF012"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+addopts = "-ra --strict-markers --strict-config"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["src"]
+
+[[tool.mypy.overrides]]
+module = ["pymem.*", "vgamepad.*", "mss.*", "win32gui", "win32con", "win32api", "win32process"]
+ignore_missing_imports = true
+
+[tool.coverage.run]
+source = ["dsbench"]
+branch = true
+omit = ["src/dsbench/backends/dsr/*"]
+
+[tool.coverage.report]
+fail_under = 88
+show_missing = true
+skip_covered = true
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "\\.\\.\\.$"]
