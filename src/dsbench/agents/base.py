@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol
 
 from ..scenarios import Scenario
 from ..types import AgentDecision, Observation
@@ -11,7 +11,7 @@ from ..types import AgentDecision, Observation
 class Agent(Protocol):
     name: str
 
-    def describe(self) -> dict:
+    def describe(self) -> dict[str, Any]:
         """Static metadata recorded with results (model, settings)."""
 
     def reset(self, scenario: Scenario) -> None:

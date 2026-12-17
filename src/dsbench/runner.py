@@ -6,6 +6,7 @@ import logging
 import statistics
 import time
 from collections import deque
+from typing import Any
 
 from .agents.base import Agent
 from .backends.base import GameBackend
@@ -156,7 +157,7 @@ def run_gauntlet(
     attempts: int,
     *,
     recorder: RunRecorder | None = None,
-    **kwargs,
+    **kwargs: Any,
 ) -> list[AttemptResult]:
     results = []
     for scenario in scenarios:

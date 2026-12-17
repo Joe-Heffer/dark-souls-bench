@@ -3,19 +3,20 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Any
 
 from .results import find_runs, load_run
 from .scoring import score_gauntlet
 
 
-def _label(meta: dict) -> str:
+def _label(meta: dict[str, Any]) -> str:
     agent = meta.get("agent", {})
     label = agent.get("agent", "?")
     if agent.get("model"):
         label = f"{agent['model']} ({agent.get('effort', '?')} effort)"
     if not meta.get("show_hud", True):
         label += ", no HUD"
-    return label
+    return str(label)
 
 
 def _fmt_cost(v: float | None) -> str:
@@ -23,7 +24,7 @@ def _fmt_cost(v: float | None) -> str:
 
 
 def build_report(root: str | Path) -> str:
-    runs = [load_run(p) + (p,) for p in find_runs(root)]
+    runs = [(*load_run(p), p) for p in find_runs(root)]
     if not runs:
         return "No runs found.\n"
     rows = []

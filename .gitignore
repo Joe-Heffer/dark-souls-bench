@@ -226,3 +226,6 @@ __marimo__/
 results/
 saves/*.sl2
 calibration/
+
+# Local smoke-run output
+ci-results/

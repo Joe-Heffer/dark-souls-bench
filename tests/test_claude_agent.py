@@ -61,15 +61,19 @@ def test_request_shape(easy):
     assert req["thinking"] == {"type": "adaptive"}
     assert req["output_config"] == {"effort": "low"}
     assert req["tool_choice"] == {"type": "auto"}
-    assert req["tools"] == [ACT_TOOL] and ACT_TOOL["strict"] is True
+    assert req["tools"] == [ACT_TOOL]
+    assert ACT_TOOL["strict"] is True
     assert req["system"][0]["cache_control"] == {"type": "ephemeral"}
-    assert req["betas"] == [FALLBACK_BETA] and req["fallbacks"] == "default"
+    assert req["betas"] == [FALLBACK_BETA]
+    assert req["fallbacks"] == "default"
     content = req["messages"][0]["content"]
     assert sum(1 for c in content if c["type"] == "image") == 2  # rolling window
-    assert "Easy Boss" in content[-1]["text"] and "Player HP: 100%" in content[-1]["text"]
+    assert "Easy Boss" in content[-1]["text"]
+    assert "Player HP: 100%" in content[-1]["text"]
     assert decision.actions[0].type is ActionType.LIGHT_ATTACK
     assert decision.note == "attack"
-    assert decision.cost_usd and decision.cost_usd > 0
+    assert decision.cost_usd
+    assert decision.cost_usd > 0
 
 
 def test_no_hud_and_no_fallbacks(easy):
@@ -82,7 +86,8 @@ def test_no_hud_and_no_fallbacks(easy):
     o.show_hud = False
     agent.act(o)
     req = client.calls[0]
-    assert "betas" not in req and "fallbacks" not in req
+    assert "betas" not in req
+    assert "fallbacks" not in req
     assert "Player HP" not in req["messages"][0]["content"][-1]["text"]
 
 
@@ -128,4 +133,5 @@ def test_runs_on_mock(easy):
     )
     r = run_attempt(MockBackend(), ClaudeAgent(client=client), easy, 1)
     assert r.outcome == "won"
-    assert r.input_tokens > 0 and r.cost_usd > 0
+    assert r.input_tokens > 0
+    assert r.cost_usd > 0

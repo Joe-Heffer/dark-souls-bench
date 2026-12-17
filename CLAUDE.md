@@ -1,0 +1,25 @@
+# Dark Souls Bench
+
+Python 3.11+ package (`dsbench`) managed with uv. An evaluation harness that has agents fight Dark Souls Remastered bosses, with a simulator backend for development.
+
+## Commands
+
+* `make check`: lint, strict mypy and tests with coverage (the same as CI).
+* `make format`: ruff fix and format.
+* `make smoke`: scripted agent on the simulator.
+* `uv run pytest tests/test_x.py::test_name`: a single test.
+
+## Layout
+
+* `src/dsbench/`: `runner.py`, `scoring.py`, `results.py`, `report.py`, `cli.py`.
+* `src/dsbench/agents/`: `claude.py`, `scripted.py`, `random_agent.py`.
+* `src/dsbench/backends/`: `mock.py` (simulator) and `dsr/` (real game, Windows only).
+* `scenarios/gauntlet.yaml`: the ten bosses. `docs/methodology.md` has the scoring rules.
+
+## Conventions
+
+* mypy runs in strict mode over `src/`. Windows-only imports (`mss`, `vgamepad`, `pymem`, `win32*`) are imported inside functions and ignored in mypy overrides.
+* `backends/dsr/` is excluded from coverage because it needs Windows and the game.
+* Simulator results are never benchmark results; keep that wording in docs and reports.
+* Docs and comments use British English.
+* Do not commit save files, results folders or game assets.

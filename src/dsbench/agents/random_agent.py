@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from typing import Any
 
 from ..scenarios import Scenario
 from ..types import (
@@ -26,7 +27,7 @@ class RandomAgent:
         self.seed = seed
         self.rng = random.Random(seed)
 
-    def describe(self) -> dict:
+    def describe(self) -> dict[str, Any]:
         return {"agent": self.name, "seed": self.seed}
 
     def reset(self, scenario: Scenario) -> None:

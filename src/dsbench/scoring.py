@@ -11,6 +11,7 @@ from __future__ import annotations
 
 from collections import defaultdict
 from dataclasses import asdict, dataclass
+from typing import Any
 
 from .types import AttemptResult
 
@@ -45,7 +46,7 @@ class GauntletScore:
     latency_p50_s: float
     invalid_steps: int
 
-    def to_dict(self) -> dict:
+    def to_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["bosses"] = [asdict(b) | {"credit": b.credit} for b in self.bosses]
         return data

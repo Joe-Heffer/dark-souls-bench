@@ -14,7 +14,7 @@ import json
 from dataclasses import asdict
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from .scoring import GauntletScore, score_gauntlet
 from .types import AttemptResult, StepRecord
@@ -58,7 +58,7 @@ class RunRecorder:
             f.write(json.dumps(result.to_dict()) + "\n")
 
     def finish(self, results: list[AttemptResult]) -> GauntletScore:
-        score = score_gauntlet(results, order=self.meta.get("scenarios"))
+        score = score_gauntlet(results, order=cast("list[str] | None", self.meta.get("scenarios")))
         self._write_json("summary.json", score.to_dict())
         return score
 

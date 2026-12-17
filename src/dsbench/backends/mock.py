@@ -13,7 +13,7 @@ import io
 import random
 from dataclasses import dataclass
 
-from ..scenarios import Scenario
+from ..scenarios import MockParams, Scenario
 from ..types import Action, ActionType, Direction, GameState
 
 TICK = 0.05
@@ -120,7 +120,7 @@ class MockBackend:
     # -- simulation ------------------------------------------------------------------
 
     @property
-    def _params(self):
+    def _params(self) -> MockParams:
         assert self.scenario is not None, "load_checkpoint() first"
         return self.scenario.mock
 
@@ -129,7 +129,7 @@ class MockBackend:
         return self.hp <= 0 or self.boss.hp <= 0
 
     def _idle(self, seconds: float) -> None:
-        for _ in range(int(round(seconds / TICK))):
+        for _ in range(round(seconds / TICK)):
             if self._over:
                 return
             self._tick(regen=True)
@@ -187,7 +187,7 @@ class MockBackend:
             self._idle(0.1)
         elif a.type is ActionType.MOVE:
             step = MOVE_SPEED * TICK
-            for _ in range(int(round(dur / TICK))):
+            for _ in range(round(dur / TICK)):
                 if self._over:
                     break
                 if a.direction in _FORWARDISH:
@@ -197,7 +197,7 @@ class MockBackend:
                 self._tick(regen=True)
         elif a.type is ActionType.BLOCK:
             self._blocking = True
-            for _ in range(int(round(dur / TICK))):
+            for _ in range(round(dur / TICK)):
                 if self._over:
                     break
                 self._tick(regen=False)

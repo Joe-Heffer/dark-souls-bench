@@ -34,7 +34,7 @@ class MemoryReader:
         addr = self.pm.read_longlong(self.base + int(chain["module_offset"]))
         for off in offsets[:-1]:
             addr = self.pm.read_longlong(addr + off)
-        return addr + (offsets[-1] if offsets else 0)
+        return int(addr + (offsets[-1] if offsets else 0))
 
     def read(self, name: str) -> float | None:
         chain = self.chains.get(name)
