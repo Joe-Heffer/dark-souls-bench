@@ -1,2 +1,86 @@
-# dark-souls-bench
-AI evaluation to complete Dark Souls
+# Dark Souls Bench
+
+An AI evaluation: can a model beat the bosses of *Dark Souls Remastered*?
+
+The agent sees the game screen (and optionally a few HUD numbers), and controls the character through a virtual gamepad. The game runs in real time and does not pause while the model thinks, so the benchmark tests visual understanding, timing and decision speed together.
+
+## How it works
+
+* **Gauntlet.** Ten bosses, from the Asylum Demon to Gwyn, listed in [`scenarios/gauntlet.yaml`](scenarios/gauntlet.yaml). Each starts from a checkpoint save in front of the boss's fog gate, with a standard character build.
+* **Attempts.** Each boss gets *k* attempts (default 3). An attempt ends when the boss dies, the player dies, or the time limit passes.
+* **Actions.** Every step the agent sends 1 to 4 high-level actions: `move`, `roll`, `light_attack`, `heavy_attack`, `block`, `parry`, `use_item`, `toggle_lock_on`, `camera`, `wait`. The harness turns them into gamepad input.
+* **State.** Player HP, stamina and boss HP are read from screen pixels (no memory access needed). Win and death are detected from the boss bar and the "VICTORY ACHIEVED" / "YOU DIED" banners.
+
+### Scoring
+
+| Metric | Meaning |
+|---|---|
+| **Bosses beaten** | Bosses won in at least one of *k* attempts (pass@k). The headline number. |
+| **Score** (0–100) | Mean over bosses of 1 if beaten, else the best fraction of boss HP removed. Separates agents that beat the same number of bosses. |
+| pass@1 | Mean win rate per attempt. |
+| Mean damage, deaths, latency, invalid steps, cost | Diagnostics. |
+
+See [`docs/methodology.md`](docs/methodology.md) for details and the rules for comparable results.
+
+## Agents
+
+* `claude`: Claude via the Anthropic API (default model `claude-opus-5-5`, configurable with `--model` and `--effort`).
+* `scripted`: a hand-written strategy (lock on, close in, attack twice, roll away, heal when low).
+* `random`: uniformly random actions.
+
+New agents implement the small `Agent` protocol in [`src/dsbench/agents/base.py`](src/dsbench/agents/base.py) and get the same actions, observations and scoring.
+
+## Quick start (any OS, simulator)
+
+The simulator is a small Souls-like fight model used for tests and for trying an agent cheaply. It is not Dark Souls, and its scores are not benchmark results.
+
+```bash
+uv sync --extra claude
+uv run dsbench run --agent scripted                       # baseline on the simulator
+uv run dsbench run --agent claude --only asylum_demon --attempts 1   # needs Anthropic API credentials
+uv run dsbench report results -o results/REPORT.md
+```
+
+For API credentials, run `ant auth login` or set `ANTHROPIC_API_KEY`.
+
+## Running on the real game (Windows)
+
+Needs a Windows PC with *Dark Souls Remastered*, the ViGEmBus driver and the checkpoint saves. Full steps: [`docs/setup-windows.md`](docs/setup-windows.md).
+
+```powershell
+uv sync --extra claude --extra windows
+uv run dsbench calibrate                 # check the screen regions line up with the HUD
+uv run dsbench run --backend dsr --agent scripted --only asylum_demon --attempts 1
+uv run dsbench run --backend dsr --agent claude --effort low
+```
+
+Play offline. The harness backs up your own save and restores it when it finishes.
+
+## Useful options
+
+| Option | Effect |
+|---|---|
+| `--only ID ...` | Run only some bosses. |
+| `--attempts N` | Attempts per boss (k). |
+| `--no-hud` | Vision-only track: the agent gets no HUD numbers. |
+| `--frames N` | Screenshots per request for model agents (default 2). |
+| `--save-frames` | Keep every screenshot in the results folder. |
+| `--effort low\|medium\|high\|xhigh\|max` | Model effort level; higher thinks longer, which costs reaction time. |
+
+## Layout
+
+```
+src/dsbench/
+  runner.py, scoring.py, results.py, report.py, cli.py
+  agents/        claude.py, scripted.py, random_agent.py
+  backends/      mock.py (simulator), dsr/ (real game: capture, gamepad, pixels, saves, memory)
+scenarios/       gauntlet.yaml
+saves/           checkpoint saves (not committed; see saves/README.md)
+docs/            methodology.md, setup-windows.md
+```
+
+## Status
+
+The harness, scoring, agents and simulator are tested. The real-game backend is written against the game's default controls and HUD layout but has not yet been run against the game: the screen regions, menu timings and checkpoint saves need confirming on a real install (see the checklist in [`docs/setup-windows.md`](docs/setup-windows.md)).
+
+Dark Souls is a trademark of Bandai Namco Entertainment. This project is unaffiliated and ships no game files.

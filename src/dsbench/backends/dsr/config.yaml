@@ -1,0 +1,61 @@
+# Default settings for the Dark Souls Remastered backend.
+# Copy this file and pass it with `--dsr-config` to override anything.
+
+window_title: "DARK SOULS™: REMASTERED"
+capture: {width: 1024, height: 576, jpeg_quality: 80}
+
+# Where checkpoint saves live (relative to the repo root or absolute).
+checkpoints_dir: saves
+# Leave empty to auto-detect Documents/NBGI/DARK SOULS REMASTERED/<id>/.
+save_dir: ""
+
+# "pixels" needs no memory access. "memory" uses the pointer chains below,
+# falling back to pixels for anything not configured.
+state_source: pixels
+
+# Screen regions as fractions of the game window (x0, y0, x1, y1), measured
+# for 16:9 at default HUD settings. Check them with `dsbench calibrate`.
+pixels:
+  banner_ratio: 0.015
+  regions:
+    player_hp: [0.083, 0.062, 0.300, 0.072]
+    player_stamina: [0.083, 0.083, 0.250, 0.090]
+    boss_hp: [0.240, 0.857, 0.760, 0.866]
+    death_banner: [0.300, 0.440, 0.700, 0.560]
+    victory_banner: [0.250, 0.440, 0.750, 0.560]
+
+# Pointer chains for state_source: memory. Unverified placeholders: fill these
+# in for your game version (for example from a community Cheat Engine table)
+# and check them with `dsbench calibrate`.
+memory:
+  player_hp: null
+  player_hp_max: null
+  player_stamina: null
+  player_stamina_max: null
+  boss_hp: null
+  boss_hp_max: null
+
+# Gamepad sequences used between attempts. Each step is [button, wait_s].
+# "quit_to_title" runs from in-game (also fine after death); "load_game"
+# runs from the title screen and loads the first save slot.
+menus:
+  quit_to_title:
+    - [START, 0.6]
+    - [DPAD_LEFT, 0.3]
+    - [DPAD_LEFT, 0.3]
+    - [A, 0.6]
+    - [DPAD_UP, 0.3]
+    - [A, 0.6]
+    - [DPAD_LEFT, 0.3]
+    - [A, 8.0]
+  load_game:
+    - [A, 2.0]
+    - [A, 1.5]
+    - [A, 1.5]
+    - [A, 8.0]
+
+# Seconds to wait for the boss bar after the entry actions.
+boss_bar_timeout_s: 30
+# Consecutive frames with the boss bar gone (after it was nearly empty)
+# that count as a win if no victory banner is seen.
+bar_gone_frames: 3

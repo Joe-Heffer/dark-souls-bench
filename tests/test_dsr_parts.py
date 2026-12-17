@@ -1,0 +1,118 @@
+"""Tests for the real-game backend pieces that do not need Windows."""
+
+from PIL import Image, ImageDraw
+
+from dsbench.backends.dsr.backend import FightTracker, load_config
+from dsbench.backends.dsr.gamepad import GamepadController
+from dsbench.backends.dsr.pixels import PixelConfig, PixelReading, read_pixels
+from dsbench.backends.dsr.saves import SAVE_NAME, SaveManager
+from dsbench.types import Action
+
+
+class FakePad:
+    def __init__(self):
+        self.events = []
+
+    def press(self, b):
+        self.events.append(("press", b))
+
+    def release(self, b):
+        self.events.append(("release", b))
+
+    def trigger(self, n, v):
+        self.events.append(("trigger", n, v))
+
+    def left_stick(self, x, y):
+        self.events.append(("ls", round(x, 2), round(y, 2)))
+
+    def right_stick(self, x, y):
+        self.events.append(("rs", round(x, 2), round(y, 2)))
+
+    def reset(self):
+        self.events.append(("reset",))
+
+
+def controller():
+    slept = []
+    pad = FakePad()
+    return GamepadController(pad, sleep=slept.append), pad, slept
+
+
+def test_roll_back_points_stick_then_taps_a():
+    c, pad, _ = controller()
+    c.perform(Action.make("roll", "back"))
+    assert pad.events[:3] == [("ls", 0.0, -1.0), ("press", "A"), ("release", "A")]
+
+
+def test_held_and_trigger_actions():
+    c, pad, slept = controller()
+    c.perform_all(
+        [
+            Action.make("block", "none", 800),
+            Action.make("heavy_attack"),
+            Action.make("parry"),
+            Action.make("move", "forward_left", 400),
+        ]
+    )
+    assert ("press", "LB") in pad.events and 0.8 in slept
+    assert ("trigger", "RT", 1.0) in pad.events and ("trigger", "RT", 0.0) in pad.events
+    assert ("trigger", "LT", 1.0) in pad.events
+    assert ("ls", -0.71, 0.71) in pad.events
+    assert pad.events[-1] == ("reset",)
+
+
+def test_pixel_bars_and_banners():
+    cfg = PixelConfig.from_dict(load_config()["pixels"])
+    w, h = 1024, 576
+    img = Image.new("RGB", (w, h), (10, 10, 10))
+    d = ImageDraw.Draw(img)
+
+    def fill(region, frac, colour):
+        x0, y0, x1, y1 = region
+        d.rectangle([x0 * w, y0 * h, x0 * w + (x1 - x0) * w * frac, y1 * h], fill=colour)
+
+    fill(cfg.player_hp, 0.5, (180, 20, 20))
+    fill(cfg.player_stamina, 0.75, (30, 160, 30))
+    fill(cfg.boss_hp, 0.25, (160, 15, 15))
+    r = read_pixels(img, cfg)
+    assert abs(r.player_hp - 0.5) < 0.03
+    assert abs(r.player_stamina - 0.75) < 0.03
+    assert abs(r.boss_hp - 0.25) < 0.03
+    assert not r.death_banner and not r.victory_banner
+
+    fill(cfg.death_banner, 0.3, (170, 20, 20))
+    assert read_pixels(img, cfg).death_banner
+
+
+def test_fight_tracker_win_by_bar_disappearing():
+    t = FightTracker(bar_gone_frames=2)
+    t.update(PixelReading(0.8, 1.0, 0.05, False, False))
+    assert not t.won
+    t.update(PixelReading(0.8, 1.0, 0.0, False, False))
+    t.update(PixelReading(0.8, 1.0, 0.0, False, False))
+    assert t.won and not t.dead
+
+
+def test_fight_tracker_death():
+    t = FightTracker()
+    t.update(PixelReading(0.3, 1.0, 0.5, False, False))
+    t.update(PixelReading(0.0, 0.0, 0.5, False, False))
+    t.update(PixelReading(0.0, 0.0, 0.5, False, False))
+    assert t.dead and not t.won
+
+
+def test_save_manager_backs_up_and_restores(tmp_path):
+    game = tmp_path / "game"
+    ckpts = tmp_path / "ckpts"
+    game.mkdir()
+    ckpts.mkdir()
+    (game / SAVE_NAME).write_bytes(b"players own save")
+    (ckpts / "boss.sl2").write_bytes(b"checkpoint")
+    m = SaveManager(game, ckpts)
+    m.install("boss.sl2")
+    assert (game / SAVE_NAME).read_bytes() == b"checkpoint"
+    # a second manager (e.g. after a crash) must not overwrite the original backup
+    SaveManager(game, ckpts)
+    m.restore()
+    assert (game / SAVE_NAME).read_bytes() == b"players own save"
+    assert not m.backup.exists()

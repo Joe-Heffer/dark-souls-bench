@@ -1,0 +1,29 @@
+"""Agents that play the game: model adapters and non-LLM baselines."""
+
+from __future__ import annotations
+
+from .base import Agent
+
+
+def make_agent(name: str, **kwargs) -> Agent:
+    if name == "random":
+        from .random_agent import RandomAgent
+
+        return RandomAgent(seed=kwargs.get("seed", 0))
+    if name == "scripted":
+        from .scripted import ScriptedAgent
+
+        return ScriptedAgent()
+    if name == "claude":
+        from .claude import ClaudeAgent
+
+        return ClaudeAgent(
+            model=kwargs.get("model") or "claude-opus-5-5",
+            effort=kwargs.get("effort") or "low",
+            frames_in_context=kwargs.get("frames_in_context", 2),
+            use_fallbacks=kwargs.get("use_fallbacks", True),
+        )
+    raise ValueError(f"unknown agent {name!r}")
+
+
+__all__ = ["Agent", "make_agent"]
