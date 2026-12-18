@@ -52,6 +52,27 @@ def test_pick_window_skips_unmapped():
         pick_window(hidden, "DARK SOULS™: REMASTERED")
 
 
+def test_window_waits_for_game_to_start(monkeypatch: pytest.MonkeyPatch):
+    import json
+
+    from dsbench.backends.dsr import linux
+
+    replies = iter([json.dumps(CLIENTS[:1]), json.dumps(CLIENTS)])
+    monkeypatch.setattr(linux, "_run", lambda args, **_: next(replies))
+    monkeypatch.setattr(linux.time, "sleep", lambda s: None)
+    assert linux.HyprlandWindow("DARK SOULS™: REMASTERED", wait_s=60).client["address"] == "0xabc"
+
+
+def test_window_gives_up_without_wait(monkeypatch: pytest.MonkeyPatch):
+    import json
+
+    from dsbench.backends.dsr import linux
+
+    monkeypatch.setattr(linux, "_run", lambda args, **_: json.dumps(CLIENTS[:1]))
+    with pytest.raises(RuntimeError, match="not found"):
+        linux.HyprlandWindow("DARK SOULS™: REMASTERED")
+
+
 def test_window_geometry():
     assert window_geometry(CLIENTS[1]) == (10, 20, 1920, 1080)
 

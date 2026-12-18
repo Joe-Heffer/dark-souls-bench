@@ -44,6 +44,7 @@ class WindowCapture:
         height: int = 576,
         jpeg_quality: int = 80,
         window_class: str | None = None,
+        wait_s: float = 0.0,
     ) -> None:
         self.size: tuple[int, int] = (width, height)
         self.quality: int = jpeg_quality
@@ -58,7 +59,7 @@ class WindowCapture:
         elif sys.platform == "linux":
             from .linux import DEFAULT_WINDOW_CLASS, HyprlandWindow
 
-            self._linux = HyprlandWindow(title, window_class or DEFAULT_WINDOW_CLASS)
+            self._linux = HyprlandWindow(title, window_class or DEFAULT_WINDOW_CLASS, wait_s)
         else:
             raise RuntimeError("the DSR backend runs on Windows, or on Linux under Hyprland")
 
