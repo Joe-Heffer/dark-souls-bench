@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+* `openrouter` agent: play with any vision-capable, tool-calling model on OpenRouter (`--agent openrouter --model <id>`, `OPENROUTER_API_KEY`), with cost taken from OpenRouter's usage report.
 * Campaign (New Game) mode: `dsbench campaign` plays from a new character for a time budget, counting boss kills and deaths from the screen, with its own report table and a simulator for development.
 * Linux support for the real-game backend under Proton on Hyprland: `hyprctl`/`grim` capture, a uinput virtual Xbox 360 pad (`linux` extra) and save-folder discovery in the Proton prefix.
 * Strict mypy checking, coverage reporting, pre-commit hooks and a Makefile.

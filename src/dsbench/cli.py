@@ -15,6 +15,8 @@ from .results import RunRecorder, new_run_id
 from .runner import run_campaign, run_gauntlet
 from .scenarios import DEFAULT_SCENARIOS, load_scenarios
 
+AGENTS = ["random", "scripted", "claude", "openrouter"]
+
 
 def cmd_run(args: argparse.Namespace) -> int:
     scenarios = load_scenarios(args.scenarios, only=args.only)
@@ -216,7 +218,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
 
     r = sub.add_parser("run", help="run an agent through the boss gauntlet")
-    r.add_argument("--agent", choices=["random", "scripted", "claude"], required=True)
+    r.add_argument("--agent", choices=AGENTS, required=True)
     r.add_argument("--backend", choices=["mock", "dsr"], default="mock")
     r.add_argument("--scenarios", default=str(DEFAULT_SCENARIOS))
     r.add_argument("--only", nargs="+", metavar="ID", help="run only these scenario ids")
@@ -231,7 +233,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="mock backend only: freeze the simulation while the agent thinks",
     )
-    r.add_argument("--model", help="model id for model-backed agents")
+    r.add_argument("--model", help="model id for model-backed agents (OpenRouter: vendor/model)")
     r.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
     r.add_argument("--frames", type=int, default=2, help="screenshots per request")
     r.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
@@ -239,7 +241,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.set_defaults(func=cmd_run)
 
     cg = sub.add_parser("campaign", help="play from New Game for a time budget")
-    cg.add_argument("--agent", choices=["random", "scripted", "claude"], required=True)
+    cg.add_argument("--agent", choices=AGENTS, required=True)
     cg.add_argument("--backend", choices=["mock", "dsr"], default="mock")
     cg.add_argument(
         "--budget", type=parse_duration, default=7200.0, help="time budget, e.g. 10m or 2h"
@@ -255,7 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="mock backend only: freeze the simulation while the agent thinks",
     )
-    cg.add_argument("--model", help="model id for model-backed agents")
+    cg.add_argument("--model", help="model id for model-backed agents (OpenRouter: vendor/model)")
     cg.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
     cg.add_argument("--frames", type=int, default=2, help="screenshots per request")
     cg.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
@@ -276,7 +278,10 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if getattr(args, "agent", None) == "openrouter" and not args.model:
+        parser.error("--agent openrouter needs --model, e.g. openai/gpt-5")
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(message)s")
     return int(args.func(args))
 

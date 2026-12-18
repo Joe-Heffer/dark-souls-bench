@@ -30,6 +30,7 @@ See [`docs/methodology.md`](docs/methodology.md) for details and the rules for c
 ## Agents
 
 * `claude`: Claude via the Anthropic API (default model `claude-opus-5-5`, configurable with `--model` and `--effort`).
+* `openrouter`: any vision-capable, tool-calling model on [OpenRouter](https://openrouter.ai). Pass its id with `--model` (required, e.g. `vendor/model`). Needs `OPENROUTER_API_KEY` and no extra install. `--effort` is sent as OpenRouter's `reasoning.effort` (`xhigh` and `max` map to `high`), and cost comes from OpenRouter's own usage report.
 * `scripted`: a hand-written strategy (lock on, close in, attack twice, roll away, heal when low).
 * `random`: uniformly random actions.
 
@@ -47,7 +48,12 @@ uv run dsbench campaign --agent scripted --budget 30m     # New Game track on th
 uv run dsbench report results -o results/REPORT.md
 ```
 
-For API credentials, run `ant auth login` or set `ANTHROPIC_API_KEY`.
+For API credentials, run `ant auth login` or set `ANTHROPIC_API_KEY`. To use OpenRouter instead, set `OPENROUTER_API_KEY` and run, for example:
+
+```bash
+export OPENROUTER_API_KEY=...
+uv run dsbench run --agent openrouter --model vendor/model --only asylum_demon --attempts 1
+```
 
 ## Running on the real game (Windows)
 
