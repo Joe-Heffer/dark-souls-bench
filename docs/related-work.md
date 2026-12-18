@@ -22,10 +22,11 @@ The details below come from the projects' own descriptions as summarised when th
 
 ### DSLE (Dark Souls Learning Environment)
 
-* From Connecticut College; the paper dates from August 2026.
+* From the Autonomous Agent Learning Lab at Connecticut College (Gezgin, O'Connor, Goodwin and Parker). arXiv:2608.09902, submitted 10 August 2026 and accepted at AIIDE 2026. Code: `github.com/ConnAALL/dsle`.
 * A containerised platform with a Gymnasium-style interface covering all 22 boss encounters in Dark Souls: Remastered.
 * Defines DSLE-5, a five-boss subset, as the recommended starting suite.
-* Reported results are poor. An expert system and an evolutionary baseline each beat the Asylum Demon, with peak win rates of 63% and 43%. None of the five methods beat the other four DSLE-5 bosses, and PPO and DQN showed no measurable learning.
+* Reported results are poor. An expert system and an evolutionary baseline (SCOPE) each beat the Asylum Demon, with win rates of 63% and 43% at its best generation (21% pooled over all episodes). None of the five methods beat the other four DSLE-5 bosses, and PPO and DQN showed no measurable learning (at most 0.33% on the Asylum Demon, 0% elsewhere).
+* Observation: one grayscale 600 by 800 frame. Action: one of 14 discrete actions, each held for 250 ms by default. Episodes end on a win, a death or a step limit.
 * Aimed at classic RL and evolutionary agents rather than LLMs or VLMs.
 * Earlier work from the same group evolved NEAT agents to beat the Asylum Demon, with success rates up to 35%.
 
@@ -63,9 +64,42 @@ No benchmark found at the time of writing scores an agent on finishing Dark Soul
 * **Independent bosses.** Each boss starts from its own checkpoint, so one hard boss does not block the others.
 * **Harness is part of the result.** The same model can score differently under different prompting, frame counts or retry logic. Results report the model, effort level, `--frames` and HUD setting, so the harness is visible in the comparison.
 
+## Mapping to DSLE-5
+
+DSLE-5 is the Asylum Demon, Capra Demon, Chaos Witch Quelaag, Ornstein and Smough, and Gwyn. The DSLE paper chose them to cover a melee tutorial, a cramped arena, an environmental hazard, a multi-target fight and a fast final boss.
+
+All ten bosses in this gauntlet appear among DSLE's 22. Only two of the first five scenarios are in DSLE-5.
+
+| DSLE-5 boss | DSLE pressure | This gauntlet | Order |
+|---|---|---|---|
+| Asylum Demon | Tutorial melee | `asylum_demon` | 1 |
+| Capra Demon | Spatially constrained arena | `capra_demon` | 4 |
+| Chaos Witch Quelaag | Environmental hazard | None | |
+| Ornstein and Smough | Multi-target | `ornstein_and_smough` | 8 |
+| Gwyn | Fast final boss | `gwyn` | 10 |
+
+Three of the first five scenarios have no DSLE-5 counterpart: `taurus_demon` (2), `bell_gargoyles` (3) and `gaping_dragon` (5). DSLE includes all three among its 22 encounters. Its broader SCOPE study under all-level-50 stats won 88% of Taurus Demon episodes and 8% of Bell Gargoyles episodes, but that is a different condition from DSLE-5 and should not be mixed with it.
+
+### Reporting side by side
+
+* Report this project's pass@1 as the counterpart of DSLE's per-episode win rate. Do not compare pass@3 with DSLE win rates.
+* DSLE's reference values on the four shared bosses, under its standard save states, are: Asylum Demon 63% (expert system), 21% pooled and 43% at its best generation (SCOPE), and 0% for every method on Capra Demon, Ornstein and Smough, and Gwyn.
+* Label the comparison as indicative. The set-ups differ in the ways below.
+
+### Differences that limit comparability
+
+* **Character.** This gauntlet uses a Knight levelled from soul level 9 (Asylum Demon) to 45 (Gwyn), with a weapon upgraded per boss (`saves/README.md`). I have not found DSLE's standard build in the paper's text. Its separate all-level-50 variant is a different condition.
+* **Actions.** DSLE agents choose one of 14 discrete actions, each held for 250 ms. Agents here send one to four high-level actions per step, with durations of 100 to 1500 ms.
+* **Observation.** DSLE gives a single grayscale 600 by 800 frame. Here the agent gets 1024 by 576 JPEG screenshots, optionally with HUD numbers. The `--no-hud` track is the closer match.
+* **Termination.** DSLE ends an episode on a win, a death or a step limit. Here an attempt also ends on a per-boss time limit in seconds.
+* **Pace.** Here the game runs while the model thinks, so slow decisions cost health. DSLE executes each step as a real action against the running game, but I have not checked how it handles the time an agent spends deciding.
+* **Quelaag.** With no scenario for it, a full DSLE-5 run is not possible. Adding it would need a new checkpoint save, a scenario entry and a tuned screen region for the hazard fight.
+
+DSLE also reports survival time and damage dealt because win rate alone hides the failure cases. This project's score and damage fraction serve the same purpose.
+
 ## Limitations of this comparison
 
 * The real-game (Windows) backend has not yet been run against the game, so there are no published results here. Simulator scores are never benchmark results.
-* Ten bosses is a narrower suite than DSLE's 22, and it is not aligned with DSLE-5. A mapping between the first five scenarios and DSLE-5 would allow side-by-side reporting of boss win rates where the interfaces permit. This has not been done.
+* Ten bosses is a narrower suite than DSLE's 22. Four of the five DSLE-5 bosses are in this gauntlet, so a partial side-by-side is possible. See the next section.
 * Pixel-read state has known gaps (two-boss fights, Estus counting). See the limitations in [`methodology.md`](methodology.md).
 * A single overview score hides differences in how an agent wins. Use the diagnostic columns when two agents have similar scores.
