@@ -1,0 +1,277 @@
+"""OpenRouter adapter.
+
+OpenRouter exposes many providers' models behind one OpenAI-compatible Chat
+Completions endpoint, so this agent can play with any vision-capable model that
+supports tool calls. It builds the same prompt, screenshots and `act` tool as the
+Claude adapter, translated to the Chat Completions format. Requests are stateless
+for the same reasons (bounded context and latency).
+
+It talks to the API with the standard library, so it needs no extra dependency.
+Set `OPENROUTER_API_KEY` to use it.
+"""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import urllib.error
+import urllib.request
+from collections import deque
+from typing import Any
+
+from ..scenarios import Scenario
+from ..types import (
+    BOSS_ACTIONS,
+    CAMPAIGN_ACTIONS,
+    CAMPAIGN_ONLY,
+    WAIT,
+    ActionError,
+    AgentDecision,
+    Observation,
+    parse_actions,
+)
+from .claude import CAMPAIGN_PROMPT, NOTES_LIMIT, SYSTEM_PROMPT, make_act_tool
+
+BASE_URL = "https://openrouter.ai/api/v1"
+API_KEY_ENV = "OPENROUTER_API_KEY"
+REQUEST_TIMEOUT_S = 120.0
+
+# OpenRouter's unified reasoning levels; the harness's two highest map to "high".
+REASONING_EFFORT = {
+    "low": "low",
+    "medium": "medium",
+    "high": "high",
+    "xhigh": "high",
+    "max": "high",
+}
+
+
+def make_tool(with_notes: bool) -> dict[str, Any]:
+    """The `act` tool in Chat Completions format (reusing the Claude tool schema)."""
+    claude = make_act_tool(CAMPAIGN_ACTIONS if with_notes else BOSS_ACTIONS, with_notes=with_notes)
+    return {
+        "type": "function",
+        "function": {
+            "name": claude["name"],
+            "description": claude["description"],
+            "strict": True,
+            "parameters": claude["input_schema"],
+        },
+    }
+
+
+ACT_TOOL = make_tool(with_notes=False)
+CAMPAIGN_ACT_TOOL = make_tool(with_notes=True)
+
+
+class OpenRouterError(RuntimeError):
+    pass
+
+
+class OpenRouterClient:
+    """A minimal client for OpenRouter's `/chat/completions` endpoint."""
+
+    def __init__(self, api_key: str | None = None, base_url: str = BASE_URL):
+        key = api_key or os.environ.get(API_KEY_ENV)
+        if not key:
+            raise OpenRouterError(f"set {API_KEY_ENV} to use the openrouter agent")
+        self.api_key = key
+        self.base_url = base_url.rstrip("/")
+
+    def create(self, request: dict[str, Any]) -> dict[str, Any]:
+        http_request = urllib.request.Request(
+            f"{self.base_url}/chat/completions",
+            data=json.dumps(request).encode("utf-8"),
+            headers={
+                "Authorization": f"Bearer {self.api_key}",
+                "Content-Type": "application/json",
+                "X-Title": "dsbench",
+            },
+        )
+        try:
+            with urllib.request.urlopen(http_request, timeout=REQUEST_TIMEOUT_S) as resp:
+                body = json.load(resp)
+        except urllib.error.HTTPError as exc:
+            detail = exc.read().decode("utf-8", "replace")[:300]
+            raise OpenRouterError(f"HTTP {exc.code}: {detail}") from exc
+        except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            raise OpenRouterError(f"request failed: {exc}") from exc
+        if not isinstance(body, dict):
+            raise OpenRouterError("unexpected response")
+        # OpenRouter reports upstream failures as a 200 with an `error` object.
+        if "error" in body and not body.get("choices"):
+            raise OpenRouterError(str(body["error"])[:300])
+        return body
+
+
+def _usage_dict(usage: Any) -> dict[str, int]:
+    out: dict[str, int] = {}
+    if not isinstance(usage, dict):
+        return out
+    prompt = usage.get("prompt_tokens")
+    completion = usage.get("completion_tokens")
+    details = usage.get("prompt_tokens_details")
+    details = details if isinstance(details, dict) else {}
+    cached = details.get("cached_tokens")
+    written = details.get("cache_write_tokens")
+    cached = cached if isinstance(cached, int) else 0
+    written = written if isinstance(written, int) else 0
+    if isinstance(prompt, int):
+        # Match the Claude adapter, where input_tokens excludes cached tokens.
+        out["input_tokens"] = max(prompt - cached - written, 0)
+    if isinstance(completion, int):
+        out["output_tokens"] = completion
+    if cached:
+        out["cache_read_input_tokens"] = cached
+    if written:
+        out["cache_creation_input_tokens"] = written
+    return out
+
+
+class OpenRouterAgent:
+    name = "openrouter"
+
+    def __init__(
+        self,
+        model: str,
+        effort: str | None = None,
+        frames_in_context: int = 2,
+        max_tokens: int = 8000,
+        client: Any = None,
+    ):
+        if not model:
+            raise ValueError(
+                "the openrouter agent needs --model, e.g. 'anthropic/claude-sonnet-5-5'"
+            )
+        self.model = model
+        self.effort = effort
+        self.frames_in_context = max(1, frames_in_context)
+        self.max_tokens = max_tokens
+        self.client = client if client is not None else OpenRouterClient()
+        self.scenario: Scenario | None = None
+        self.frames: deque[bytes] = deque(maxlen=self.frames_in_context)
+        self.notes = ""
+
+    def describe(self) -> dict[str, Any]:
+        return {
+            "agent": self.name,
+            "model": self.model,
+            "effort": self.effort,
+            "frames_in_context": self.frames_in_context,
+        }
+
+    def reset(self, scenario: Scenario) -> None:
+        self.scenario = scenario
+        self.frames.clear()
+        self.notes = ""
+
+    @property
+    def campaign(self) -> bool:
+        return self.scenario is not None and self.scenario.mode == "campaign"
+
+    # -- request building ------------------------------------------------------------
+
+    def build_request(self, obs: Observation) -> dict[str, Any]:
+        if obs.frame_jpeg:
+            self.frames.append(obs.frame_jpeg)
+        content: list[dict[str, Any]] = []
+        n = len(self.frames)
+        for i, frame in enumerate(self.frames):
+            label = "Current screen:" if i == n - 1 else f"Screen {n - 1 - i} step(s) ago:"
+            content.append({"type": "text", "text": label})
+            b64 = base64.standard_b64encode(frame).decode("ascii")
+            content.append(
+                {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
+            )
+        sc = self.scenario
+        lines = []
+        if sc and self.campaign:
+            lines.append(sc.brief)
+            st = obs.state
+            lines.append(
+                f"Bosses defeated so far: {st.bosses_defeated}. Deaths so far: {st.deaths}."
+            )
+        elif sc:
+            lines.append(f"Boss: {sc.name}. {sc.brief}".strip())
+        lines.append(f"Step {obs.step}. Time {obs.elapsed_s:.1f}s of {obs.time_limit_s:.0f}s.")
+        if obs.show_hud:
+            lines.append(obs.state.hud_text())
+        if self.campaign:
+            lines.append(f"Your notes:\n{self.notes}" if self.notes else "You have no notes yet.")
+        if obs.history:
+            lines.append("Recent actions and results:\n" + "\n".join(obs.history))
+        else:
+            lines.append("The game is starting." if self.campaign else "The fight is starting.")
+        lines.append("Call the act tool now.")
+        content.append({"type": "text", "text": "\n\n".join(lines)})
+
+        request: dict[str, Any] = {
+            "model": self.model,
+            "max_tokens": self.max_tokens,
+            "messages": [
+                {"role": "system", "content": CAMPAIGN_PROMPT if self.campaign else SYSTEM_PROMPT},
+                {"role": "user", "content": content},
+            ],
+            "tools": [CAMPAIGN_ACT_TOOL if self.campaign else ACT_TOOL],
+            "tool_choice": "required",
+            # Return the exact cost of each request in the usage block.
+            "usage": {"include": True},
+            # Only route to providers that support the tool and image parameters.
+            "provider": {"require_parameters": True},
+        }
+        if self.effort:
+            request["reasoning"] = {"effort": REASONING_EFFORT[self.effort]}
+        return request
+
+    # -- acting ----------------------------------------------------------------------
+
+    def act(self, obs: Observation) -> AgentDecision:
+        return self.parse_response(self.client.create(self.build_request(obs)))
+
+    def parse_response(self, response: dict[str, Any]) -> AgentDecision:
+        usage = _usage_dict(response.get("usage"))
+        raw_cost = (response.get("usage") or {}).get("cost")
+        cost = float(raw_cost) if isinstance(raw_cost, int | float) else None
+        served_by = response.get("model")
+        if isinstance(served_by, str) and served_by != self.model:
+            usage["served_by"] = served_by  # type: ignore[assignment]
+
+        choices = response.get("choices") or []
+        if not choices:
+            return AgentDecision([WAIT], usage=usage, cost_usd=cost, error="no choices")
+        choice = choices[0]
+        finish = choice.get("finish_reason")
+        if finish == "content_filter":
+            return AgentDecision(
+                [WAIT], usage=usage, cost_usd=cost, error="refusal (content_filter)"
+            )
+        if finish == "length":
+            return AgentDecision([WAIT], usage=usage, cost_usd=cost, error="max_tokens")
+
+        for call in (choice.get("message") or {}).get("tool_calls") or []:
+            fn = call.get("function") or {}
+            if fn.get("name") != "act":
+                continue
+            raw: Any = fn.get("arguments")
+            if isinstance(raw, str):
+                try:
+                    raw = json.loads(raw)
+                except json.JSONDecodeError:
+                    return AgentDecision(
+                        [WAIT], usage=usage, cost_usd=cost, error="invalid tool JSON"
+                    )
+            try:
+                actions = parse_actions(raw.get("actions"))
+                if not self.campaign and any(a.type in CAMPAIGN_ONLY for a in actions):
+                    raise ActionError("campaign-only action in a boss fight")
+            except (ActionError, AttributeError) as exc:
+                return AgentDecision(
+                    [WAIT], usage=usage, cost_usd=cost, error=f"invalid actions: {exc}"
+                )
+            if self.campaign and isinstance(raw.get("notes"), str):
+                self.notes = raw["notes"][:NOTES_LIMIT]
+            return AgentDecision(
+                actions, note=str(raw.get("thought", ""))[:500], usage=usage, cost_usd=cost
+            )
+        return AgentDecision([WAIT], usage=usage, cost_usd=cost, error="no act tool call")
