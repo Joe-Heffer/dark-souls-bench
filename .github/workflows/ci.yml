@@ -40,6 +40,17 @@ jobs:
       - uses: astral-sh/setup-uv@v7
       - run: uv lock --check
 
+  audit:
+    name: Dependency audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Audit locked dependencies for known vulnerabilities
+        run: |
+          uv export --frozen --all-extras --no-emit-project --format requirements-txt -o requirements-audit.txt
+          uvx pip-audit --requirement requirements-audit.txt --no-deps --disable-pip
+
   test:
     name: Test (py${{ matrix.python }}, ${{ matrix.os }})
     runs-on: ${{ matrix.os }}

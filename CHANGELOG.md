@@ -11,6 +11,7 @@ All notable changes are recorded here. The format follows
 * CI on Python 3.11 to 3.13 (Linux) and 3.13 (Windows), CodeQL, Dependabot and a tag-driven release workflow.
 * CLI tests.
 * `py.typed` marker.
+* Auto-merge of passing minor and patch Dependabot PRs, and a `pip-audit` CI job for known vulnerabilities.
 
 ### Changed
 * Wider ruff rule set (`SIM`, `RUF`, `PT`, `C4`, `PTH`).
