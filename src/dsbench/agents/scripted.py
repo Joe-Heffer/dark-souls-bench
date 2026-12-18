@@ -2,7 +2,8 @@
 
 It reads only the HUD values the real harness can also measure, so it runs on
 both backends. It is a reference point, not a strong player: lock on, close
-in, hit twice, roll away, heal when low.
+in, hit twice, roll away, heal when low. In a campaign it simply heads
+forward and presses interact until a boss bar appears, then fights.
 """
 
 from __future__ import annotations
@@ -22,9 +23,18 @@ class ScriptedAgent:
     def reset(self, scenario: Scenario) -> None:
         self.locked = False
         self.cycle = 0
+        self.campaign = scenario.mode == "campaign"
 
     def act(self, observation: Observation) -> AgentDecision:
         s = observation.state
+        if self.campaign and not s.boss_visible:
+            self.locked = False  # lock on afresh when the next boss appears
+            if s.player_hp_fraction < 0.4 and (s.estus is None or s.estus > 0):
+                return AgentDecision([Action.make("use_item")], note="heal")
+            return AgentDecision(
+                [Action.make("sprint", "forward", 1500), Action.make("interact")],
+                note="head onwards",
+            )
         if not self.locked:
             self.locked = True
             return AgentDecision([Action.make("toggle_lock_on")], note="lock on")

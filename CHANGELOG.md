@@ -7,6 +7,8 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+* Campaign (New Game) mode: `dsbench campaign` plays from a new character for a time budget, counting boss kills and deaths from the screen, with its own report table and a simulator for development.
+* Linux support for the real-game backend under Proton on Hyprland: `hyprctl`/`grim` capture, a uinput virtual Xbox 360 pad (`linux` extra) and save-folder discovery in the Proton prefix.
 * Strict mypy checking, coverage reporting, pre-commit hooks and a Makefile.
 * CI on Python 3.11 to 3.13 (Linux) and 3.13 (Windows), CodeQL, Dependabot and a tag-driven release workflow.
 * CLI tests.
@@ -14,6 +16,7 @@ All notable changes are recorded here. The format follows
 * Auto-merge of passing minor and patch Dependabot PRs, and a `pip-audit` CI job for known vulnerabilities.
 
 ### Changed
+* Roll is now on B, matching the game's default layout (A is interact); fog gates are entered with the new `interact` action.
 * Wider ruff rule set (`SIM`, `RUF`, `PT`, `C4`, `PTH`).
 
 ## [0.1.0]

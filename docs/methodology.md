@@ -28,7 +28,7 @@ The game keeps running while the agent decides. Slow agents get hit. The simulat
 | Action | Controller | Notes |
 |---|---|---|
 | `move(dir, ms)` | left stick | |
-| `roll(dir)` | left stick + A | Also interacts at fog gates. |
+| `roll(dir)` | left stick + B | |
 | `light_attack` | RB | |
 | `heavy_attack` | RT | |
 | `block(ms)` | LB held | |
@@ -37,6 +37,8 @@ The game keeps running while the agent decides. Slow agents get hit. The simulat
 | `toggle_lock_on` | R3 | |
 | `camera(dir, ms)` | right stick | |
 | `wait(ms)` | nothing | |
+
+Campaign mode (below) adds `interact` (A: doors, items, bonfires, fog gates, menu confirm), `sprint(dir, ms)` (left stick with B held), `dpad(dir)` (forward = up, back = down), `open_menu` (Start) and `menu_back` (B). They are not offered in boss fights, so gauntlet results stay comparable. Scenario entry actions use `interact` to walk through the fog gate.
 
 Durations are clamped to 100–1500 ms. Fixed-animation actions block for roughly their animation length so that queued actions do not get dropped by the game's input buffer.
 
@@ -63,8 +65,26 @@ Bosses are scored independently from their own checkpoints, so one hard boss doe
 * Game offline, default controls, default HUD, 16:9 resolution, the brightness setting used in calibration.
 * Simulator (`--backend mock`) scores are for development only and are not benchmark results.
 
+## Campaign (New Game)
+
+A second, separate track: the agent plays from a brand-new character instead of from boss checkpoints.
+
+1. The harness moves the player's save aside (it is backed up and restored at the end), so New Game uses an empty slot.
+2. The standard character (Knight, no gift, default appearance) is created by the `menus.new_game` sequence in the backend config, or by a person who then presses Enter to hand over. The clock starts at handover.
+3. The agent plays in real time. Dying returns the character to the last bonfire and does not end the run.
+4. The run ends at the time budget (`--budget`, default 2 hours), the step limit or the cost cap (`--max-cost`).
+
+The agent's observation is the same as in the gauntlet. It also sees running totals of bosses defeated and deaths, and model agents keep a short notes scratchpad between steps.
+
+**Scoring.** Bosses defeated within the budget is the headline number; ties are broken by the sum of the times of the kills (sooner is better). Deaths, cost, latency and invalid steps are diagnostics. Each kill and death is logged in `events.jsonl` with the frame on screen when it was detected, so kills can be checked by eye.
+
+**Detection.** From pixels only. A kill counts when the gold victory banner appears shortly after a nearly empty boss bar, or when a nearly empty boss bar disappears while the player is alive. The boss-bar condition stops banners such as "BONFIRE LIT" counting as kills. A death counts when the "YOU DIED" banner appears. Each kind of event has a cooldown (`campaign_event_cooldown_s`, default 15 s) so one banner counts once. Boss names are not read.
+
+Campaign results are reported in their own table and never combined with gauntlet scores. Report the budget along with the settings listed below.
+
 ## Known limitations
 
 * Pixel reading of bars depends on calibration; boss HP for multi-boss fights (Ornstein and Smough, Bell Gargoyles) follows whichever bar sits in the configured region.
 * Estus count is tracked from button presses, so a heal interrupted by a hit still counts as used.
 * Lock-on is a toggle; agents have to infer from the screen whether they are locked on.
+* Campaign kill detection needs a boss health bar; a boss killed without one (or whose bar sits outside the calibrated region) is not counted. Check `events/` frames against the recording when it matters.

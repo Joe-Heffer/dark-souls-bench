@@ -14,7 +14,7 @@ import random
 from dataclasses import dataclass
 
 from ..scenarios import MockParams, Scenario
-from ..types import Action, ActionType, Direction, GameState
+from ..types import CAMPAIGN_ONLY, Action, ActionType, Direction, GameState
 
 TICK = 0.05
 
@@ -180,7 +180,11 @@ class MockBackend:
 
     def _do(self, a: Action) -> None:
         dur = a.duration_ms / 1000
-        if a.type is ActionType.WAIT or a.type is ActionType.CAMERA:
+        if a.type is ActionType.SPRINT:
+            a = Action(ActionType.MOVE, a.direction, a.duration_ms)
+        if a.type in CAMPAIGN_ONLY:
+            self._idle(0.3)  # menus and interaction do nothing mid-fight
+        elif a.type is ActionType.WAIT or a.type is ActionType.CAMERA:
             self._idle(dur)
         elif a.type is ActionType.TOGGLE_LOCK_ON:
             self.locked_on = not self.locked_on

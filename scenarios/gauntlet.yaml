@@ -2,8 +2,8 @@
 #
 # Each scenario starts from a checkpoint save (see saves/README.md): the standard
 # character standing directly in front of the boss's fog gate. `entry_actions`
-# are run by the harness before the clock starts; at a fog gate the A button
-# both rolls and interacts, so a "roll" walks the character through the fog.
+# are run by the harness before the clock starts; "interact" (the A button)
+# walks the character through the fog.
 #
 # `mock` tunes the simulated fight used by `--backend mock`. It has no effect on
 # the real game.
@@ -23,7 +23,7 @@ scenarios:
       safer than keeping distance.
     entry_actions: &fog
       - {type: move, direction: forward, duration_ms: 600}
-      - {type: roll, direction: none}
+      - {type: interact, direction: none}
       - {type: wait, direction: none, duration_ms: 1500}
     mock: {boss_hp: 300, boss_damage: 70, windup_s: 0.9, gap_s: [1.4, 2.8]}
 

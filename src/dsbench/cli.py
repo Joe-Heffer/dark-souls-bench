@@ -1,4 +1,4 @@
-"""Command-line entry point: `dsbench run`, `dsbench report`, `dsbench calibrate`."""
+"""Command-line entry point: `dsbench run`, `campaign`, `report` and `calibrate`."""
 
 from __future__ import annotations
 
@@ -9,10 +9,10 @@ import time
 from pathlib import Path
 
 from .agents import make_agent
-from .backends import make_backend
+from .backends import make_backend, make_campaign_backend
 from .report import build_report
 from .results import RunRecorder, new_run_id
-from .runner import run_gauntlet
+from .runner import run_campaign, run_gauntlet
 from .scenarios import DEFAULT_SCENARIOS, load_scenarios
 
 
@@ -66,6 +66,97 @@ def cmd_run(args: argparse.Namespace) -> int:
     return 0
 
 
+def parse_duration(text: str) -> float:
+    """Seconds from "90", "90s", "10m", "2h" or "1h30m"."""
+    t = text.strip().lower()
+    if not t:
+        raise argparse.ArgumentTypeError("empty duration")
+    try:
+        return float(t)
+    except ValueError:
+        pass
+    total, num = 0.0, ""
+    units = {"h": 3600.0, "m": 60.0, "s": 1.0}
+    for ch in t:
+        if ch.isdigit() or ch == ".":
+            num += ch
+        elif ch in units and num:
+            total += float(num) * units[ch]
+            num = ""
+        else:
+            raise argparse.ArgumentTypeError(f"bad duration {text!r}; use e.g. 90s, 10m, 2h")
+    if num:
+        raise argparse.ArgumentTypeError(f"bad duration {text!r}; give a unit after {num}")
+    return total
+
+
+def _wait_for_player() -> None:
+    print(
+        "\nCreate the standard character in the game window (Knight, no gift,\n"
+        "default appearance) and get to the point where you control them.\n"
+        "Then press Enter here to hand over to the agent.",
+        flush=True,
+    )
+    input()
+
+
+def cmd_campaign(args: argparse.Namespace) -> int:
+    agent = make_agent(
+        args.agent,
+        seed=args.seed,
+        model=args.model,
+        effort=args.effort,
+        frames_in_context=args.frames,
+        use_fallbacks=not args.no_fallbacks,
+    )
+    if args.backend == "mock":
+        backend = make_campaign_backend("mock", seed=args.seed)
+    else:
+        backend = make_campaign_backend(
+            "dsr", config=args.dsr_config, manual_start=_wait_for_player
+        )
+    meta = {
+        "mode": "campaign",
+        "agent": agent.describe(),
+        "backend": args.backend,
+        "budget_s": args.budget,
+        "max_steps": args.max_steps,
+        "max_cost_usd": args.max_cost,
+        "show_hud": not args.no_hud,
+        "seed": args.seed,
+    }
+    label = agent.describe().get("model") or args.agent
+    recorder = RunRecorder(
+        args.out,
+        new_run_id(f"{label}_{args.backend}_campaign"),
+        meta,
+        save_frames=args.save_frames,
+    )
+    try:
+        result = run_campaign(
+            backend,
+            agent,
+            budget_s=args.budget,
+            recorder=recorder,
+            max_steps=args.max_steps,
+            max_cost_usd=args.max_cost,
+            show_hud=not args.no_hud,
+            simulate_latency=not args.no_simulated_latency,
+        )
+    finally:
+        backend.close()
+    recorder.finish_campaign(result)
+    kind = " (simulator, not a benchmark result)" if args.backend == "mock" else ""
+    print(
+        f"\n{label} campaign{kind}: {result.bosses_defeated} boss(es) defeated, "
+        f"{result.deaths} death(s) in {result.duration_s:.0f}s; ended by {result.outcome}"
+    )
+    if result.error:
+        print(f"Error: {result.error}")
+    print(f"Results: {recorder.dir}")
+    return 1 if result.outcome == "error" else 0
+
+
 def cmd_report(args: argparse.Namespace) -> int:
     text = build_report(args.results)
     if args.output:
@@ -82,7 +173,12 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
     from .backends.dsr.pixels import PixelConfig, draw_regions, read_pixels
 
     cfg = load_config(args.dsr_config)
-    cap = WindowCapture(cfg["window_title"], cfg["capture"]["width"], cfg["capture"]["height"])
+    cap = WindowCapture(
+        cfg["window_title"],
+        cfg["capture"]["width"],
+        cfg["capture"]["height"],
+        window_class=cfg.get("window_class"),
+    )
     pcfg = PixelConfig.from_dict(cfg["pixels"])
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -141,6 +237,30 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
     r.add_argument("--dsr-config", help="YAML overriding backends/dsr/config.yaml")
     r.set_defaults(func=cmd_run)
+
+    cg = sub.add_parser("campaign", help="play from New Game for a time budget")
+    cg.add_argument("--agent", choices=["random", "scripted", "claude"], required=True)
+    cg.add_argument("--backend", choices=["mock", "dsr"], default="mock")
+    cg.add_argument(
+        "--budget", type=parse_duration, default=7200.0, help="time budget, e.g. 10m or 2h"
+    )
+    cg.add_argument("--max-steps", type=int, default=100_000)
+    cg.add_argument("--max-cost", type=float, help="stop once API spend reaches this (USD)")
+    cg.add_argument("--out", default="results")
+    cg.add_argument("--seed", type=int, default=0)
+    cg.add_argument("--no-hud", action="store_true", help="vision-only: hide HUD numbers")
+    cg.add_argument("--save-frames", action="store_true")
+    cg.add_argument(
+        "--no-simulated-latency",
+        action="store_true",
+        help="mock backend only: freeze the simulation while the agent thinks",
+    )
+    cg.add_argument("--model", help="model id for model-backed agents")
+    cg.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
+    cg.add_argument("--frames", type=int, default=2, help="screenshots per request")
+    cg.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
+    cg.add_argument("--dsr-config", help="YAML overriding backends/dsr/config.yaml")
+    cg.set_defaults(func=cmd_campaign)
 
     rep = sub.add_parser("report", help="build a Markdown leaderboard from results")
     rep.add_argument("results", nargs="?", default="results")

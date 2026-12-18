@@ -1,18 +1,25 @@
-"""The real-game backend: Dark Souls Remastered on Windows.
+"""The real-game backend: Dark Souls Remastered on Windows, or on Linux under Proton.
 
 Start the game, go to the title screen ("Press any button" dismissed) and
-leave it in the foreground. The backend then, for every attempt:
+leave it in the foreground. For the boss gauntlet the backend then, for every
+attempt:
 
 1. returns to the title screen if a fight was in progress,
 2. copies the scenario's checkpoint save into the save folder,
 3. loads it, runs the scenario's entry actions (through the fog gate),
 4. waits for the boss health bar, and hands control to the agent.
+
+For a campaign it moves the player's save aside, starts a New Game (by the
+`menus.new_game` sequence, or by waiting for a person to create the
+character) and counts boss kills and deaths from the screen.
 """
 
 from __future__ import annotations
 
 import logging
+import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -25,6 +32,8 @@ from .pixels import PixelConfig, PixelReading, read_pixels
 
 if TYPE_CHECKING:
     from PIL.Image import Image
+
+    from .saves import SaveManager
 
 log = logging.getLogger(__name__)
 
@@ -74,29 +83,103 @@ class FightTracker:
             self.dead = True
 
 
+class CampaignTracker:
+    """Counts boss kills and deaths over a long, unscripted play session.
+
+    Gold banner text is not only "VICTORY ACHIEVED" ("BONFIRE LIT" looks
+    similar), so a victory banner only counts as a kill if a boss bar was on
+    screen recently and nearly empty. A boss bar that empties and disappears
+    while the player is alive also counts. Each kind of event has a cooldown
+    so one banner is counted once.
+    """
+
+    def __init__(
+        self,
+        cooldown_s: float = 15.0,
+        recent_boss_s: float = 30.0,
+        low_boss: float = 0.25,
+        bar_gone_frames: int = 3,
+    ):
+        self.cooldown_s = cooldown_s
+        self.recent_boss_s = recent_boss_s
+        self.low_boss = low_boss
+        self.bar_gone_frames = bar_gone_frames
+        self.kills = 0
+        self.deaths = 0
+        self._boss_seen_at: float | None = None
+        self._last_boss = 1.0
+        self._gone = 0
+        self._last_kill = -1e9
+        self._last_death = -1e9
+        self._death_banner = False
+
+    def update(self, r: PixelReading, now: float) -> list[str]:
+        events: list[str] = []
+        if r.death_banner and not self._death_banner and now - self._last_death > self.cooldown_s:
+            self.deaths += 1
+            self._last_death = now
+            self._boss_seen_at = None  # the fight is lost; the boss resets
+            events.append("died")
+        self._death_banner = r.death_banner
+        if r.boss_hp > 0:
+            self._boss_seen_at = now
+            self._last_boss = r.boss_hp
+            self._gone = 0
+        elif self._boss_seen_at is not None:
+            self._gone += 1
+        recent = self._boss_seen_at is not None and now - self._boss_seen_at <= self.recent_boss_s
+        low = self._last_boss < self.low_boss
+        by_banner = r.victory_banner and recent and low
+        by_bar = (
+            recent
+            and self._last_boss < 0.1
+            and self._gone >= self.bar_gone_frames
+            and r.player_hp > 0
+            and not r.death_banner
+        )
+        if (by_banner or by_bar) and now - self._last_kill > self.cooldown_s:
+            self.kills += 1
+            self._last_kill = now
+            self._boss_seen_at = None
+            events.append("boss_defeated")
+        return events
+
+
+def default_pad() -> Pad:
+    if sys.platform == "linux":
+        from .linux import UInputPad
+
+        return UInputPad()
+    from .gamepad import VGamepadPad
+
+    return VGamepadPad()
+
+
 class DSRBackend:
-    def __init__(self, config: str | Path | None = None, pad: Pad | None = None, **_: Any):
+    def __init__(
+        self,
+        config: str | Path | None = None,
+        pad: Pad | None = None,
+        manual_start: Callable[[], None] | None = None,
+        **_: Any,
+    ):
         from .capture import WindowCapture
-        from .saves import SaveManager, default_save_dir
 
         self.cfg = load_config(config)
         cap = self.cfg["capture"]
         self.capture = WindowCapture(
-            self.cfg["window_title"], cap["width"], cap["height"], cap["jpeg_quality"]
+            self.cfg["window_title"],
+            cap["width"],
+            cap["height"],
+            cap["jpeg_quality"],
+            window_class=self.cfg.get("window_class"),
         )
-        if pad is None:
-            from .gamepad import VGamepadPad
-
-            pad = VGamepadPad()
-        self.pad = GamepadController(pad)
+        self._raw_pad = pad or default_pad()
+        self.pad = GamepadController(self._raw_pad)
         self.pixels = PixelConfig.from_dict(self.cfg["pixels"])
-        save_dir = self.cfg.get("save_dir") or default_save_dir()
-        if not save_dir:
-            raise RuntimeError("could not find the DSR save folder; set save_dir in the config")
-        ckpt = Path(self.cfg["checkpoints_dir"])
-        if not ckpt.is_absolute():
-            ckpt = REPO_ROOT / ckpt
-        self.saves = SaveManager(save_dir, ckpt)
+        self.manual_start = manual_start
+        self._saves: SaveManager | None = None
+        self.campaign: CampaignTracker | None = None
         self.memory = None
         if self.cfg.get("state_source") == "memory":
             from .memory import MemoryReader
@@ -110,6 +193,27 @@ class DSRBackend:
         self._frame_at = 0.0
 
     # -- helpers ---------------------------------------------------------------------
+
+    def _save_dir(self) -> Path | None:
+        from .saves import default_save_dir
+
+        configured = self.cfg.get("save_dir")
+        return Path(configured) if configured else default_save_dir()
+
+    @property
+    def saves(self) -> SaveManager:
+        """The save manager, created on first use (a campaign may not need one)."""
+        if self._saves is None:
+            from .saves import SaveManager
+
+            save_dir = self._save_dir()
+            if not save_dir:
+                raise RuntimeError("could not find the DSR save folder; set save_dir in the config")
+            ckpt = Path(self.cfg["checkpoints_dir"])
+            if not ckpt.is_absolute():
+                ckpt = REPO_ROOT / ckpt
+            self._saves = SaveManager(save_dir, ckpt)
+        return self._saves
 
     def _menu(self, name: str) -> None:
         for button, wait in self.cfg["menus"][name]:
@@ -144,8 +248,45 @@ class DSRBackend:
             time.sleep(0.25)
         raise RuntimeError(f"boss health bar did not appear for {scenario.name}")
 
+    def start_new_game(self) -> None:
+        """Begin a campaign: New Game with the standard character, then hand over."""
+        self.capture.focus()
+        if self._save_dir():
+            self.saves.clear()
+        else:
+            log.warning("no existing save found; New Game will make the first one")
+        self.at_title = False
+        self.campaign = CampaignTracker(
+            cooldown_s=float(self.cfg.get("campaign_event_cooldown_s", 15)),
+            bar_gone_frames=int(self.cfg.get("bar_gone_frames", 3)),
+        )
+        if self.cfg["menus"].get("new_game"):
+            self._menu("new_game")
+        elif self.manual_start is not None:
+            self.manual_start()
+            self.capture.focus()
+        else:
+            raise RuntimeError("set menus.new_game in the config, or start manually")
+
+    def _campaign_state(self, r: PixelReading) -> GameState:
+        assert self.campaign is not None
+        self.campaign.update(r, self.now())
+        return GameState(
+            player_hp=r.player_hp,
+            player_hp_max=1.0,
+            boss_hp=r.boss_hp,
+            boss_hp_max=1.0,
+            player_stamina=r.player_stamina,
+            player_stamina_max=1.0,
+            boss_visible=r.boss_hp > 0,
+            bosses_defeated=self.campaign.kills,
+            deaths=self.campaign.deaths,
+        )
+
     def read_state(self) -> GameState:
         r = read_pixels(self._grab(), self.pixels)
+        if self.campaign is not None:
+            return self._campaign_state(r)
         self.tracker.update(r)
         hp, hp_max = r.player_hp, 1.0
         boss, boss_max = r.boss_hp, 1.0
@@ -178,6 +319,10 @@ class DSRBackend:
         return self.capture.to_jpeg(self._grab())
 
     def act(self, actions: list[Action]) -> None:
+        if self.campaign is not None:
+            self.pad.perform_all(actions)
+            self._frame = None
+            return
         # Estus is counted from use_item presses; the HUD number is not read.
         self.estus = max(0, self.estus - sum(1 for a in actions if a.type.value == "use_item"))
         self.pad.perform_all(actions)
@@ -194,5 +339,9 @@ class DSRBackend:
             if not self.at_title:
                 self._menu("quit_to_title")
         finally:
-            self.saves.restore()
+            if self._saves is not None:
+                self._saves.restore()
             self.capture.close()
+            closer = getattr(self._raw_pad, "close", None)
+            if callable(closer):
+                closer()

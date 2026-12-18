@@ -1,0 +1,189 @@
+"""A simulated New Game run for testing campaign mode.
+
+It is not a model of Dark Souls. The world is a chain of areas, each ending
+at a fog gate in front of a boss from the gauntlet (fought with the
+`MockBackend` fight simulator). Walking through an area risks hits from
+enemies; dying sends the player back to the start of the area with full HP
+and Estus, as resting at a bonfire would. Sensible play (move on, heal when
+low, go through the fog, fight well) gets further than random play.
+"""
+
+from __future__ import annotations
+
+import io
+import random
+from collections.abc import Callable
+from functools import partial
+
+from ..scenarios import DEFAULT_SCENARIOS, Scenario, load_scenarios
+from ..types import Action, ActionType, Direction, GameState
+from .mock import ESTUS_HEAL, MOVE_SPEED, PLAYER_HP, STAMINA, TICK, MockBackend
+
+AREA_LENGTH = 30.0  # metres from the bonfire to the fog gate
+SPRINT_MULT = 1.6
+ENEMY_HIT_RATE = 0.06  # chance per second of an enemy hit while exploring
+ENEMY_DAMAGE = 70.0
+ESTUS = 5
+
+_FORWARDISH = {Direction.FORWARD, Direction.FORWARD_LEFT, Direction.FORWARD_RIGHT}
+_BACKISH = {Direction.BACK, Direction.BACK_LEFT, Direction.BACK_RIGHT}
+
+
+class MockCampaignBackend:
+    def __init__(
+        self,
+        seed: int = 0,
+        scenarios: list[Scenario] | None = None,
+        render_frames: bool = True,
+    ):
+        self.seed = seed
+        self.areas = scenarios or load_scenarios(DEFAULT_SCENARIOS)
+        self.render_frames = render_frames
+        self.fight = MockBackend(seed=seed, render_frames=render_frames)
+        self.start_new_game()
+
+    # -- CampaignBackend -------------------------------------------------------------
+
+    def start_new_game(self) -> None:
+        self.rng = random.Random(f"{self.seed}:campaign")
+        self.t = 0.0
+        self.area = 0
+        self.kills = 0
+        self.deaths = 0
+        self.in_fight = False
+        self._respawn()
+
+    def read_state(self) -> GameState:
+        if self.in_fight:
+            s = self.fight.read_state()
+            s.boss_defeated = s.player_dead = False
+            s.bosses_defeated, s.deaths = self.kills, self.deaths
+            return s
+        return GameState(
+            player_hp=max(self.hp, 0.0),
+            player_hp_max=PLAYER_HP,
+            boss_hp=0.0,
+            boss_hp_max=1.0,
+            player_stamina=STAMINA,
+            player_stamina_max=STAMINA,
+            estus=self.estus,
+            boss_visible=False,
+            bosses_defeated=self.kills,
+            deaths=self.deaths,
+        )
+
+    def observe(self) -> bytes | None:
+        if not self.render_frames:
+            return None
+        return self.fight.observe() if self.in_fight else self._render()
+
+    def act(self, actions: list[Action]) -> None:
+        for a in actions:
+            if self.finished:
+                self.t += a.duration_ms / 1000
+            elif self.in_fight:
+                self._in_fight(partial(self.fight.act, [a]))
+            else:
+                self._explore(a)
+
+    def elapse(self, seconds: float) -> None:
+        if self.finished:
+            self.t += seconds
+        elif self.in_fight:
+            self._in_fight(lambda: self.fight.elapse(seconds))
+        else:
+            self._pass(seconds, moving=False)
+
+    def now(self) -> float:
+        return self.t
+
+    def close(self) -> None:
+        pass
+
+    # -- simulation ------------------------------------------------------------------
+
+    @property
+    def finished(self) -> bool:
+        """Every boss in the chain is dead."""
+        return self.area >= len(self.areas)
+
+    def _respawn(self) -> None:
+        self.hp = PLAYER_HP
+        self.estus = ESTUS
+        self.progress = 0.0
+        self.in_fight = False
+
+    def _die(self) -> None:
+        self.deaths += 1
+        self._respawn()
+
+    def _pass(self, seconds: float, moving: bool) -> None:
+        """Let time pass while exploring, with a chance of enemy hits."""
+        for _ in range(max(1, round(seconds / TICK))):
+            self.t += TICK
+            rate = ENEMY_HIT_RATE * (1.0 if moving else 0.5)
+            if self.rng.random() < rate * TICK:
+                self.hp -= ENEMY_DAMAGE
+                if self.hp <= 0:
+                    self._die()
+                    return
+
+    def _explore(self, a: Action) -> None:
+        dur = a.duration_ms / 1000
+        if a.type in (ActionType.MOVE, ActionType.SPRINT):
+            speed = MOVE_SPEED * (SPRINT_MULT if a.type is ActionType.SPRINT else 1.0)
+            sign = 1.0 if a.direction in _FORWARDISH else -1.0 if a.direction in _BACKISH else 0
+            self.progress = max(0.0, min(AREA_LENGTH, self.progress + sign * speed * dur))
+            self._pass(dur, moving=True)
+        elif a.type is ActionType.USE_ITEM:
+            self._pass(1.5, moving=False)
+            if self.estus > 0 and not self.in_fight and self.hp > 0:
+                self.estus -= 1
+                self.hp = min(PLAYER_HP, self.hp + PLAYER_HP * ESTUS_HEAL)
+        elif a.type is ActionType.INTERACT and self.progress >= AREA_LENGTH:
+            self._enter_fight()
+        elif a.type in (ActionType.CAMERA, ActionType.WAIT, ActionType.BLOCK):
+            self._pass(dur, moving=False)
+        else:
+            self._pass(0.5, moving=False)
+
+    def _enter_fight(self) -> None:
+        self.fight.load_checkpoint(self.areas[self.area], attempt=self.deaths + 1)
+        self.fight.hp = self.hp
+        self.fight.estus = self.estus
+        self.in_fight = True
+
+    def _in_fight(self, step: Callable[[], None]) -> None:
+        before = self.fight.t
+        step()
+        self.t += self.fight.t - before
+        state = self.fight.read_state()
+        if state.boss_defeated:
+            self.kills += 1
+            self.area += 1
+            self.hp, self.estus = state.player_hp, self.fight.estus
+            self.progress = 0.0
+            self.in_fight = False
+        elif state.player_dead:
+            self._die()
+
+    def _render(self) -> bytes:
+        from PIL import Image, ImageDraw
+
+        w, h = 480, 270
+        img = Image.new("RGB", (w, h), (24, 28, 22))
+        d = ImageDraw.Draw(img)
+        d.rectangle([16, 12, 16 + 180, 20], outline=(80, 80, 80))
+        d.rectangle([16, 12, 16 + int(180 * max(self.hp, 0) / PLAYER_HP), 20], fill=(170, 20, 20))
+        # the path from the bonfire (left) to the fog gate (right)
+        y = h - 70
+        d.line([40, y, w - 40, y], fill=(90, 90, 70), width=2)
+        d.ellipse([34, y - 12, 46, y], fill=(255, 140, 0))
+        d.rectangle([w - 46, y - 50, w - 34, y], fill=(220, 220, 230))
+        px = 40 + int((w - 80) * self.progress / AREA_LENGTH)
+        d.rectangle([px - 6, y - 30, px + 6, y], fill=(200, 200, 210))
+        name = self.areas[self.area].name if not self.finished else "every boss defeated"
+        d.text((16, h - 40), f"Area {self.area + 1}: {name}", fill=(220, 220, 220))
+        buf = io.BytesIO()
+        img.save(buf, format="JPEG", quality=80)
+        return buf.getvalue()

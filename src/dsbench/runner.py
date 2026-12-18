@@ -1,4 +1,4 @@
-"""The episode loop: one attempt at one boss."""
+"""The episode loops: one attempt at one boss, or one New Game campaign."""
 
 from __future__ import annotations
 
@@ -9,10 +9,18 @@ from collections import deque
 from typing import Any
 
 from .agents.base import Agent
-from .backends.base import GameBackend
+from .backends.base import CampaignBackend, GameBackend
 from .results import RunRecorder
-from .scenarios import Scenario
-from .types import WAIT, AgentDecision, AttemptResult, Observation, StepRecord
+from .scenarios import Scenario, campaign_scenario
+from .types import (
+    WAIT,
+    AgentDecision,
+    AttemptResult,
+    CampaignEvent,
+    CampaignResult,
+    Observation,
+    StepRecord,
+)
 
 log = logging.getLogger(__name__)
 
@@ -25,6 +33,50 @@ def _percentile(values: list[float], q: float) -> float:
     if len(values) == 1:
         return values[0]
     return statistics.quantiles(values, n=100, method="inclusive")[int(q) - 1]
+
+
+class _Usage:
+    """Running totals of agent latency, tokens, cost and invalid replies."""
+
+    def __init__(self) -> None:
+        self.latencies: list[float] = []
+        self.input_tokens = 0
+        self.output_tokens = 0
+        self.invalid = 0
+        self.cost: float | None = None
+
+    def add(self, decision: AgentDecision, latency: float) -> None:
+        self.latencies.append(latency)
+        if decision.error:
+            self.invalid += 1
+        u = decision.usage
+        for key in ("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens"):
+            self.input_tokens += int(u.get(key, 0) or 0)
+        self.output_tokens += int(u.get("output_tokens", 0) or 0)
+        if decision.cost_usd is not None:
+            self.cost = (self.cost or 0.0) + decision.cost_usd
+
+    @property
+    def p50(self) -> float:
+        return round(_percentile(self.latencies, 50), 3)
+
+    @property
+    def p95(self) -> float:
+        return round(_percentile(self.latencies, 95), 3)
+
+    @property
+    def cost_rounded(self) -> float | None:
+        return round(self.cost, 4) if self.cost is not None else None
+
+
+def _decide(agent: Agent, obs: Observation) -> tuple[AgentDecision, float]:
+    t0 = time.monotonic()
+    try:
+        decision = agent.act(obs)
+    except Exception as exc:  # an agent crash costs the step, not the run
+        log.exception("agent error")
+        decision = AgentDecision([WAIT], error=f"{type(exc).__name__}: {exc}")
+    return decision, time.monotonic() - t0
 
 
 def run_attempt(
@@ -45,9 +97,7 @@ def run_attempt(
     boss_max = start_boss.boss_hp_max or 1.0
 
     history: deque[str] = deque(maxlen=HISTORY_LEN)
-    latencies: list[float] = []
-    in_tok = out_tok = invalid = 0
-    cost: float | None = None
+    usage = _Usage()
     lowest_boss_hp = start_boss.boss_hp
     outcome, error = "max_steps", None
     step = 0
@@ -80,28 +130,13 @@ def run_attempt(
             if recorder:
                 recorder.save_frame(scenario.id, attempt, step, obs.frame_jpeg)
 
-            t0 = time.monotonic()
-            try:
-                decision = agent.act(obs)
-            except Exception as exc:  # an agent crash costs the step, not the run
-                log.exception("agent error")
-                decision = AgentDecision([WAIT], error=f"{type(exc).__name__}: {exc}")
-            latency = time.monotonic() - t0
-            latencies.append(latency)
+            decision, latency = _decide(agent, obs)
+            usage.add(decision, latency)
             if simulate_latency:
                 backend.elapse(latency)
 
             actions = decision.actions or [WAIT]
             backend.act(actions)
-
-            if decision.error:
-                invalid += 1
-            in_tok += int(decision.usage.get("input_tokens", 0) or 0)
-            in_tok += int(decision.usage.get("cache_read_input_tokens", 0) or 0)
-            in_tok += int(decision.usage.get("cache_creation_input_tokens", 0) or 0)
-            out_tok += int(decision.usage.get("output_tokens", 0) or 0)
-            if decision.cost_usd is not None:
-                cost = (cost or 0.0) + decision.cost_usd
 
             after = backend.read_state()
             history.append(
@@ -137,12 +172,12 @@ def run_attempt(
         boss_damage_fraction=round(max(0.0, min(1.0, 1 - lowest_boss_hp / boss_max)), 4),
         duration_s=round(backend.now() - start, 2),
         steps=step,
-        latency_p50_s=round(_percentile(latencies, 50), 3),
-        latency_p95_s=round(_percentile(latencies, 95), 3),
-        input_tokens=in_tok,
-        output_tokens=out_tok,
-        cost_usd=round(cost, 4) if cost is not None else None,
-        invalid_steps=invalid,
+        latency_p50_s=usage.p50,
+        latency_p95_s=usage.p95,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        cost_usd=usage.cost_rounded,
+        invalid_steps=usage.invalid,
         error=error,
     )
     if recorder:
@@ -172,3 +207,114 @@ def run_gauntlet(
             )
             results.append(r)
     return results
+
+
+def run_campaign(
+    backend: CampaignBackend,
+    agent: Agent,
+    *,
+    budget_s: float,
+    recorder: RunRecorder | None = None,
+    max_steps: int = 100_000,
+    max_cost_usd: float | None = None,
+    show_hud: bool = True,
+    simulate_latency: bool = True,
+) -> CampaignResult:
+    """Play from New Game until the time budget, step limit or cost cap runs out.
+
+    Deaths do not end the run. Boss kills and deaths are logged as events,
+    each with the frame on screen when it was detected.
+    """
+    backend.start_new_game()
+    agent.reset(campaign_scenario(budget_s))
+    start = backend.now()
+    history: deque[str] = deque(maxlen=HISTORY_LEN)
+    usage = _Usage()
+    kills = deaths = 0
+    boss_times: list[float] = []
+    outcome, error = "max_steps", None
+    step = 0
+
+    try:
+        for step in range(1, max_steps + 1):
+            state = backend.read_state()
+            elapsed = backend.now() - start
+            frame = backend.observe()
+            for kind, total in (("boss_defeated", state.bosses_defeated), ("died", state.deaths)):
+                seen = kills if kind == "boss_defeated" else deaths
+                for count in range(seen + 1, total + 1):
+                    log.info("  %s #%d at %.0fs (step %d)", kind, count, elapsed, step)
+                    event = CampaignEvent(kind, step, round(elapsed, 2), count)
+                    if recorder:
+                        recorder.record_event(event, frame)
+                    if kind == "boss_defeated":
+                        boss_times.append(event.elapsed_s)
+            kills, deaths = state.bosses_defeated, state.deaths
+            if elapsed >= budget_s:
+                outcome = "budget"
+                break
+            if max_cost_usd is not None and (usage.cost or 0.0) >= max_cost_usd:
+                outcome = "max_cost"
+                break
+
+            obs = Observation(
+                step=step,
+                elapsed_s=elapsed,
+                time_limit_s=budget_s,
+                state=state,
+                frame_jpeg=frame,
+                history=list(history),
+                show_hud=show_hud,
+            )
+            if recorder:
+                recorder.save_frame("campaign", 1, step, frame)
+
+            decision, latency = _decide(agent, obs)
+            usage.add(decision, latency)
+            if simulate_latency:
+                backend.elapse(latency)
+            actions = decision.actions or [WAIT]
+            backend.act(actions)
+
+            after = backend.read_state()
+            history.append(
+                f"t={elapsed:6.1f}s {', '.join(a.describe() for a in actions)}"
+                f" -> player HP {after.player_hp_fraction:.0%}"
+                + (f", boss HP {after.boss_hp_fraction:.0%}" if after.boss_visible else "")
+            )
+            if recorder:
+                recorder.record_step(
+                    "campaign",
+                    1,
+                    StepRecord(
+                        step=step,
+                        elapsed_s=round(elapsed, 3),
+                        latency_s=round(latency, 3),
+                        actions=[a.to_dict() for a in actions],
+                        player_hp=after.player_hp,
+                        boss_hp=after.boss_hp,
+                        note=decision.note,
+                        error=decision.error,
+                        usage=decision.usage,
+                        cost_usd=decision.cost_usd,
+                    ),
+                )
+    except Exception as exc:
+        log.exception("campaign failed")
+        outcome, error = "error", f"{type(exc).__name__}: {exc}"
+
+    return CampaignResult(
+        outcome=outcome,
+        bosses_defeated=kills,
+        deaths=deaths,
+        duration_s=round(backend.now() - start, 2),
+        steps=step,
+        boss_times_s=boss_times,
+        latency_p50_s=usage.p50,
+        latency_p95_s=usage.p95,
+        input_tokens=usage.input_tokens,
+        output_tokens=usage.output_tokens,
+        cost_usd=usage.cost_rounded,
+        invalid_steps=usage.invalid,
+        error=error,
+    )

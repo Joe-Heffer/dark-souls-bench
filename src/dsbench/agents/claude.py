@@ -4,6 +4,10 @@ Each step is one stateless Messages API request: a cached system prompt and
 tool definition, then a user turn with the scenario brief, the HUD, recent
 actions and the last few frames. Keeping requests stateless bounds the
 context size and latency, which matter because the game does not pause.
+
+In campaign mode (New Game) the model also keeps a short notes scratchpad: it
+rewrites the notes every step and sees them on the next, which gives it some
+memory across a run of hours without a growing context.
 """
 
 from __future__ import annotations
@@ -15,6 +19,9 @@ from typing import Any
 
 from ..scenarios import Scenario
 from ..types import (
+    BOSS_ACTIONS,
+    CAMPAIGN_ACTIONS,
+    CAMPAIGN_ONLY,
     MAX_ACTIONS_PER_STEP,
     MAX_DURATION_MS,
     MIN_DURATION_MS,
@@ -28,6 +35,8 @@ from ..types import (
 )
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+# Models with no server-side refusal fallback: the `fallbacks` parameter is not sent.
+NO_SERVER_FALLBACK = {"claude-haiku-5-5"}
 
 # USD per million tokens: input, output, cache write (5 min), cache read.
 PRICES: dict[str, tuple[float, float, float, float]] = {
@@ -70,41 +79,104 @@ stamina you cannot attack or roll. Watch the boss's wind-up animations and
 roll or block before the hit lands, then punish during recovery.
 """
 
-ACT_TOOL: dict[str, Any] = {
-    "name": "act",
-    "description": (
-        f"Perform 1 to {MAX_ACTIONS_PER_STEP} gamepad actions in order. "
-        "Extra actions beyond the limit are ignored."
-    ),
-    "strict": True,
-    "input_schema": {
-        "type": "object",
-        "additionalProperties": False,
-        "required": ["thought", "actions"],
-        "properties": {
-            "thought": {
-                "type": "string",
-                "description": "One short sentence on what you see and why you act.",
-            },
-            "actions": {
-                "type": "array",
-                "items": {
-                    "type": "object",
-                    "additionalProperties": False,
-                    "required": ["type", "direction", "duration_ms"],
-                    "properties": {
-                        "type": {"type": "string", "enum": [t.value for t in ActionType]},
-                        "direction": {"type": "string", "enum": [d.value for d in Direction]},
-                        "duration_ms": {
-                            "type": "integer",
-                            "description": f"{MIN_DURATION_MS}-{MAX_DURATION_MS}",
-                        },
+CAMPAIGN_PROMPT = f"""\
+You are playing Dark Souls Remastered through a virtual gamepad, starting from a
+brand-new character. Your task is to progress through the game and defeat as
+many bosses as you can within the time budget. The game runs in real time and
+does not pause while you think, so decide quickly, especially near enemies.
+
+Each turn you receive the latest screenshots (oldest first), possibly a HUD
+summary, your recent actions with their results, and the notes you wrote last
+turn. Reply by calling the `act` tool once with 1 to {MAX_ACTIONS_PER_STEP}
+actions and your updated notes. The actions are performed in order, then you
+see the game again.
+
+Actions (directions are relative to the camera; when locked on, "forward" is
+towards the target):
+* move(direction, duration_ms): walk or run in a direction.
+* sprint(direction, duration_ms): run fast. Drains stamina.
+* roll(direction): dodge roll with brief invincibility. Costs stamina.
+  Direction "none" rolls the way the character faces.
+* light_attack / heavy_attack: attack with the equipped weapon. Costs stamina.
+* block(duration_ms): raise the shield. Blocked hits drain stamina.
+* parry: shield parry; a successful one lets the next light_attack riposte.
+* use_item: use the selected quick item (the Estus Flask heals).
+* toggle_lock_on: lock the camera onto the nearest enemy (or release it).
+* camera(direction, duration_ms): turn the camera.
+* interact: the A button. Opens doors, picks up items, talks, lights and rests
+  at bonfires, goes through fog gates, and confirms in menus.
+* dpad(direction): the d-pad. forward = up (switch spell), back = down (switch
+  item), left/right switch weapons. Moves the cursor in menus.
+* open_menu: the Start button (game menu).
+* menu_back: the B button in menus (closes them; outside menus it rolls).
+* wait(duration_ms): do nothing.
+
+duration_ms is clamped to {MIN_DURATION_MS}-{MAX_DURATION_MS} and only matters for
+move, sprint, block, camera and wait. Use direction "none" where no direction
+applies.
+
+Tips: rest at bonfires (interact) to refill Estus and set your respawn point.
+Dying drops your souls where you died; the run continues from the last bonfire.
+A boss's health bar appears at the bottom of the screen during its fight. Use
+your notes to remember where you are, where you have been, and what to try next.
+"""
+
+
+NOTES_LIMIT = 600
+
+
+def make_act_tool(actions: list[ActionType], with_notes: bool = False) -> dict[str, Any]:
+    """The `act` tool, offering the given actions (and a notes field for campaigns)."""
+    properties: dict[str, Any] = {
+        "thought": {
+            "type": "string",
+            "description": "One short sentence on what you see and why you act.",
+        },
+        "actions": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": False,
+                "required": ["type", "direction", "duration_ms"],
+                "properties": {
+                    "type": {"type": "string", "enum": [t.value for t in actions]},
+                    "direction": {"type": "string", "enum": [d.value for d in Direction]},
+                    "duration_ms": {
+                        "type": "integer",
+                        "description": f"{MIN_DURATION_MS}-{MAX_DURATION_MS}",
                     },
                 },
             },
         },
-    },
-}
+    }
+    required = ["thought", "actions"]
+    if with_notes:
+        properties["notes"] = {
+            "type": "string",
+            "description": (
+                f"Your notes for future turns, at most {NOTES_LIMIT} characters: where "
+                "you are, goals, what worked. They replace your previous notes."
+            ),
+        }
+        required.append("notes")
+    return {
+        "name": "act",
+        "description": (
+            f"Perform 1 to {MAX_ACTIONS_PER_STEP} gamepad actions in order. "
+            "Extra actions beyond the limit are ignored."
+        ),
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "additionalProperties": False,
+            "required": required,
+            "properties": properties,
+        },
+    }
+
+
+ACT_TOOL = make_act_tool(BOSS_ACTIONS)
+CAMPAIGN_ACT_TOOL = make_act_tool(CAMPAIGN_ACTIONS, with_notes=True)
 
 
 def estimate_cost(model: str, usage: dict[str, int]) -> float | None:
@@ -150,7 +222,7 @@ class ClaudeAgent:
         self.effort = effort
         self.frames_in_context = max(1, frames_in_context)
         self.max_tokens = max_tokens
-        self.use_fallbacks = use_fallbacks
+        self.use_fallbacks = use_fallbacks and model not in NO_SERVER_FALLBACK
         if client is None:
             import anthropic
 
@@ -158,6 +230,7 @@ class ClaudeAgent:
         self.client = client
         self.scenario: Scenario | None = None
         self.frames: deque[bytes] = deque(maxlen=self.frames_in_context)
+        self.notes = ""
 
     def describe(self) -> dict[str, Any]:
         return {
@@ -171,6 +244,11 @@ class ClaudeAgent:
     def reset(self, scenario: Scenario) -> None:
         self.scenario = scenario
         self.frames.clear()
+        self.notes = ""
+
+    @property
+    def campaign(self) -> bool:
+        return self.scenario is not None and self.scenario.mode == "campaign"
 
     # -- request building ------------------------------------------------------------
 
@@ -194,15 +272,23 @@ class ClaudeAgent:
             )
         sc = self.scenario
         lines = []
-        if sc:
+        if sc and self.campaign:
+            lines.append(sc.brief)
+            st = obs.state
+            lines.append(
+                f"Bosses defeated so far: {st.bosses_defeated}. Deaths so far: {st.deaths}."
+            )
+        elif sc:
             lines.append(f"Boss: {sc.name}. {sc.brief}".strip())
         lines.append(f"Step {obs.step}. Time {obs.elapsed_s:.1f}s of {obs.time_limit_s:.0f}s.")
         if obs.show_hud:
             lines.append(obs.state.hud_text())
+        if self.campaign:
+            lines.append(f"Your notes:\n{self.notes}" if self.notes else "You have no notes yet.")
         if obs.history:
             lines.append("Recent actions and results:\n" + "\n".join(obs.history))
         else:
-            lines.append("The fight is starting.")
+            lines.append("The game is starting." if self.campaign else "The fight is starting.")
         lines.append("Call the act tool now.")
         content.append({"type": "text", "text": "\n\n".join(lines)})
 
@@ -210,9 +296,13 @@ class ClaudeAgent:
             "model": self.model,
             "max_tokens": self.max_tokens,
             "system": [
-                {"type": "text", "text": SYSTEM_PROMPT, "cache_control": {"type": "ephemeral"}}
+                {
+                    "type": "text",
+                    "text": CAMPAIGN_PROMPT if self.campaign else SYSTEM_PROMPT,
+                    "cache_control": {"type": "ephemeral"},
+                }
             ],
-            "tools": [ACT_TOOL],
+            "tools": [CAMPAIGN_ACT_TOOL if self.campaign else ACT_TOOL],
             "tool_choice": {"type": "auto"},
             "thinking": {"type": "adaptive"},
             "output_config": {"effort": self.effort},
@@ -260,10 +350,14 @@ class ClaudeAgent:
                         )
                 try:
                     actions = parse_actions(raw.get("actions"))
+                    if not self.campaign and any(a.type in CAMPAIGN_ONLY for a in actions):
+                        raise ActionError("campaign-only action in a boss fight")
                 except (ActionError, AttributeError) as exc:
                     return AgentDecision(
                         [WAIT], usage=usage, cost_usd=cost, error=f"invalid actions: {exc}"
                     )
+                if self.campaign and isinstance(raw.get("notes"), str):
+                    self.notes = raw["notes"][:NOTES_LIMIT]
                 return AgentDecision(
                     actions, note=str(raw.get("thought", ""))[:500], usage=usage, cost_usd=cost
                 )
