@@ -15,6 +15,7 @@ import json
 import re
 import shutil
 import subprocess
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -67,10 +68,23 @@ def _run(args: list[str], *, binary: bool = False) -> Any:
 class HyprlandWindow:
     """The game window under Hyprland."""
 
-    def __init__(self, title: str, window_class: str = DEFAULT_WINDOW_CLASS):
+    def __init__(self, title: str, window_class: str = DEFAULT_WINDOW_CLASS, wait_s: float = 0.0):
+        """Find the game window, polling for up to `wait_s` seconds.
+
+        Waiting lets the virtual pad exist before the game starts: DSR under
+        Proton exits when a controller is plugged in while it runs.
+        """
         self.title = title
         self.window_class = window_class
-        self.client = self._find()
+        deadline = time.monotonic() + wait_s
+        while True:
+            try:
+                self.client = self._find()
+                return
+            except RuntimeError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(1.0)
 
     def _find(self) -> dict[str, Any]:
         clients: list[dict[str, Any]] = json.loads(_run(["hyprctl", "clients", "-j"]))
@@ -78,7 +92,12 @@ class HyprlandWindow:
 
     def focus(self) -> None:
         self.client = self._find()
-        _run(["hyprctl", "dispatch", "focuswindow", f"address:{self.client['address']}"])
+        address = f"address:{self.client['address']}"
+        try:
+            # Hyprland 0.55+ with the Lua config takes Lua dispatchers.
+            _run(["hyprctl", "dispatch", f'hl.dsp.focus({{ window = "{address}" }})'])
+        except subprocess.CalledProcessError:
+            _run(["hyprctl", "dispatch", "focuswindow", address])
 
     def grab(self) -> Image:
         from PIL import Image

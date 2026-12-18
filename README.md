@@ -73,8 +73,10 @@ Play offline. The harness backs up your own save and restores it when it finishe
 The game runs under Steam's Proton on a Hyprland desktop. The harness finds the window with `hyprctl`, captures it with `grim`, and plays through a virtual Xbox 360 pad made with uinput.
 
 * Install `grim`, and make sure your user can write to `/dev/uinput` (`ls -l /dev/uinput`; a `uaccess` ACL or the `input` group is enough).
-* Start the harness (which creates the virtual pad) before launching the game, or check in the game that the pad responds. Keep physical controllers unplugged.
-* Play windowed or borderless at 16:9 with the default HUD. The save folder is found inside the game's Proton prefix.
+* Start the harness first and launch the game when it says so: the game exits if a controller (including the virtual pad) is plugged in while it runs. Keep physical controllers unplugged.
+* Play fullscreen or borderless at 16:9 with the HUD turned on. The save folder is found inside the game's Proton prefix.
+
+More detail and troubleshooting: [`docs/setup-linux.md`](docs/setup-linux.md).
 
 ```bash
 uv sync --extra claude --extra linux
@@ -106,7 +108,7 @@ src/dsbench/
   backends/      mock.py, mock_campaign.py (simulators), dsr/ (real game: capture, gamepad, pixels, saves, memory, linux)
 scenarios/       gauntlet.yaml
 saves/           checkpoint saves (not committed; see saves/README.md)
-docs/            methodology.md, related-work.md, setup-windows.md
+docs/            methodology.md, related-work.md, setup-windows.md, setup-linux.md
 ```
 
 ## Development
