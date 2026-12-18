@@ -80,7 +80,7 @@ src/dsbench/
   backends/      mock.py (simulator), dsr/ (real game: capture, gamepad, pixels, saves, memory)
 scenarios/       gauntlet.yaml
 saves/           checkpoint saves (not committed; see saves/README.md)
-docs/            methodology.md, setup-windows.md
+docs/            methodology.md, related-work.md, setup-windows.md
 ```
 
 ## Development
