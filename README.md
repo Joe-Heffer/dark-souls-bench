@@ -11,6 +11,7 @@ The agent sees the game screen (and optionally a few HUD numbers), and controls 
 ## How it works
 
 * **Gauntlet.** Ten bosses, from the Asylum Demon to Gwyn, listed in [`scenarios/gauntlet.yaml`](scenarios/gauntlet.yaml). Each starts from a checkpoint save in front of the boss's fog gate, with a standard character build.
+* **Campaign.** A separate track: the agent starts a New Game with the standard character and plays for a time budget (default 2 hours). Dying sends it back to a bonfire; the score is how many bosses it defeats.
 * **Attempts.** Each boss gets *k* attempts (default 3). An attempt ends when the boss dies, the player dies, or the time limit passes.
 * **Actions.** Every step the agent sends 1 to 4 high-level actions: `move`, `roll`, `light_attack`, `heavy_attack`, `block`, `parry`, `use_item`, `toggle_lock_on`, `camera`, `wait`. The harness turns them into gamepad input.
 * **State.** Player HP, stamina and boss HP are read from screen pixels (no memory access needed). Win and death are detected from the boss bar and the "VICTORY ACHIEVED" / "YOU DIED" banners.
@@ -42,6 +43,7 @@ The simulator is a small Souls-like fight model used for tests and for trying an
 uv sync --extra claude
 uv run dsbench run --agent scripted                       # baseline on the simulator
 uv run dsbench run --agent claude --only asylum_demon --attempts 1   # needs Anthropic API credentials
+uv run dsbench campaign --agent scripted --budget 30m     # New Game track on the simulator
 uv run dsbench report results -o results/REPORT.md
 ```
 
@@ -60,6 +62,22 @@ uv run dsbench run --backend dsr --agent claude --effort low
 
 Play offline. The harness backs up your own save and restores it when it finishes.
 
+## Running on the real game (Linux, Proton)
+
+The game runs under Steam's Proton on a Hyprland desktop. The harness finds the window with `hyprctl`, captures it with `grim`, and plays through a virtual Xbox 360 pad made with uinput.
+
+* Install `grim`, and make sure your user can write to `/dev/uinput` (`ls -l /dev/uinput`; a `uaccess` ACL or the `input` group is enough).
+* Start the harness (which creates the virtual pad) before launching the game, or check in the game that the pad responds. Keep physical controllers unplugged.
+* Play windowed or borderless at 16:9 with the default HUD. The save folder is found inside the game's Proton prefix.
+
+```bash
+uv sync --extra claude --extra linux
+uv run dsbench calibrate
+uv run dsbench campaign --backend dsr --agent claude --model claude-haiku-5-5 --budget 2h --max-cost 20
+```
+
+With an empty `menus.new_game` (the default), the harness asks you to create the standard character and press Enter when you are in control.
+
 ## Useful options
 
 | Option | Effect |
@@ -69,6 +87,8 @@ Play offline. The harness backs up your own save and restores it when it finishe
 | `--no-hud` | Vision-only track: the agent gets no HUD numbers. |
 | `--frames N` | Screenshots per request for model agents (default 2). |
 | `--save-frames` | Keep every screenshot in the results folder. |
+| `--budget 2h` | Campaign time budget (`90s`, `10m`, `1h30m`). |
+| `--max-cost USD` | Campaign: stop once estimated API spend reaches this. |
 | `--effort low\|medium\|high\|xhigh\|max` | Model effort level; higher thinks longer, which costs reaction time. |
 
 ## Layout
@@ -77,7 +97,7 @@ Play offline. The harness backs up your own save and restores it when it finishe
 src/dsbench/
   runner.py, scoring.py, results.py, report.py, cli.py
   agents/        claude.py, scripted.py, random_agent.py
-  backends/      mock.py (simulator), dsr/ (real game: capture, gamepad, pixels, saves, memory)
+  backends/      mock.py, mock_campaign.py (simulators), dsr/ (real game: capture, gamepad, pixels, saves, memory, linux)
 scenarios/       gauntlet.yaml
 saves/           checkpoint saves (not committed; see saves/README.md)
 docs/            methodology.md, related-work.md, setup-windows.md

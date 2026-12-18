@@ -1,7 +1,8 @@
 """Mapping benchmark actions to a virtual Xbox 360 pad (default DSR controls).
 
 The pad is abstracted behind `Pad` so the mapping can be tested without
-ViGEmBus. `VGamepadPad` wraps the real `vgamepad` driver on Windows.
+ViGEmBus. `VGamepadPad` wraps the real `vgamepad` driver on Windows;
+`linux.UInputPad` is the Linux equivalent.
 """
 
 from __future__ import annotations
@@ -13,9 +14,12 @@ from typing import Protocol
 
 from ...types import Action, ActionType, Direction
 
-# Default DSR Xbox layout.
+# Default DSR Xbox layout: A interacts, B rolls (held, it sprints).
 BUTTONS = {
-    "roll": "A",  # also interact
+    "roll": "B",
+    "interact": "A",
+    "menu_back": "B",
+    "open_menu": "START",
     "use_item": "X",
     "light_attack": "RB",
     "block": "LB",
@@ -49,6 +53,16 @@ FIXED = {
     ActionType.PARRY: 0.65,
     ActionType.USE_ITEM: 1.6,
     ActionType.TOGGLE_LOCK_ON: 0.15,
+    ActionType.INTERACT: 0.4,
+    ActionType.DPAD: 0.3,
+    ActionType.OPEN_MENU: 0.5,
+    ActionType.MENU_BACK: 0.4,
+}
+DPAD_BUTTONS = {
+    Direction.FORWARD: "DPAD_UP",
+    Direction.BACK: "DPAD_DOWN",
+    Direction.LEFT: "DPAD_LEFT",
+    Direction.RIGHT: "DPAD_RIGHT",
 }
 
 
@@ -107,6 +121,20 @@ class GamepadController:
             self.sleep(FIXED[t] - TAP_S)
         elif t is ActionType.TOGGLE_LOCK_ON:
             self.tap(BUTTONS["lock_on"])
+            self.sleep(FIXED[t] - TAP_S)
+        elif t is ActionType.SPRINT:
+            # Hold the roll button while moving to sprint.
+            self.pad.left_stick(*stick)
+            self.sleep(0.05)
+            self.pad.press(BUTTONS["roll"])
+            self.sleep(max(0.0, dur - 0.05))
+            self.pad.release(BUTTONS["roll"])
+            self.pad.left_stick(0.0, 0.0)
+        elif t is ActionType.DPAD:
+            self.tap(DPAD_BUTTONS[action.direction])
+            self.sleep(FIXED[t] - TAP_S)
+        elif t in (ActionType.INTERACT, ActionType.OPEN_MENU, ActionType.MENU_BACK):
+            self.tap(BUTTONS[t.value])
             self.sleep(FIXED[t] - TAP_S)
         else:  # pragma: no cover - enum is exhaustive
             raise ValueError(t)

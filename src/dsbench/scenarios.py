@@ -35,6 +35,7 @@ class Scenario:
     brief: str = ""
     entry_actions: list[Action] = field(default_factory=list)
     mock: MockParams = field(default_factory=MockParams)
+    mode: str = "boss"  # "boss" (one fight from a checkpoint) or "campaign" (New Game)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Scenario:
@@ -66,3 +67,25 @@ def load_scenarios(
             raise ValueError(f"unknown scenario id(s): {', '.join(sorted(unknown))}")
         scenarios = [s for s in scenarios if s.id in wanted]
     return scenarios
+
+
+CAMPAIGN_BRIEF = (
+    "A new Knight has just been created and the game is starting. Play Dark Souls "
+    "Remastered from the beginning: explore, light bonfires, and find and defeat as "
+    "many bosses as you can before time runs out. Dying sends you back to the last "
+    "bonfire you rested at; it does not end the run."
+)
+
+
+def campaign_scenario(budget_s: float) -> Scenario:
+    """The pseudo-scenario agents receive at the start of a campaign."""
+    return Scenario(
+        id="campaign",
+        name="New Game",
+        order=0,
+        save_file="",
+        time_limit_s=budget_s,
+        estus=0,
+        brief=CAMPAIGN_BRIEF,
+        mode="campaign",
+    )

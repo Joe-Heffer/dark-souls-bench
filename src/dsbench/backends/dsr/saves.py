@@ -8,23 +8,40 @@ from __future__ import annotations
 
 import os
 import shutil
+import sys
 from pathlib import Path
 
 SAVE_NAME = "DRAKS0005.sl2"
 
 
-def default_save_dir() -> Path | None:
-    """Find `Documents/NBGI/DARK SOULS REMASTERED/<id>/` if there is exactly one."""
-    root = (
+def _single_save_dir(roots: list[Path]) -> Path | None:
+    candidates = [
+        p for root in roots if root.is_dir() for p in root.iterdir() if (p / SAVE_NAME).exists()
+    ]
+    return candidates[0] if len(candidates) == 1 else None
+
+
+def save_roots() -> list[Path]:
+    """`NBGI/DARK SOULS REMASTERED` folders to search on this platform."""
+    if sys.platform == "linux":
+        from .linux import proton_save_roots
+
+        return proton_save_roots()
+    return [
         Path(os.environ.get("USERPROFILE", Path.home()))
         / "Documents"
         / "NBGI"
         / "DARK SOULS REMASTERED"
-    )
-    if not root.is_dir():
-        return None
-    candidates = [p for p in root.iterdir() if (p / SAVE_NAME).exists()]
-    return candidates[0] if len(candidates) == 1 else None
+    ]
+
+
+def default_save_dir() -> Path | None:
+    """Find `NBGI/DARK SOULS REMASTERED/<id>/` if there is exactly one with a save.
+
+    On Windows this is under Documents; on Linux it is inside the game's
+    Proton prefix.
+    """
+    return _single_save_dir(save_roots())
 
 
 class SaveManager:
@@ -48,6 +65,13 @@ class SaveManager:
 
     def install(self, save_file: str) -> None:
         shutil.copy2(self.checkpoint_path(save_file), self.target)
+
+    def clear(self) -> None:
+        """Move the save out of the way (it is backed up) so New Game uses slot 1."""
+        if self.target.exists():
+            if not self.backup.exists():
+                shutil.copy2(self.target, self.backup)
+            self.target.unlink()
 
     def restore(self) -> None:
         if self.backup.exists():

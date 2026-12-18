@@ -18,6 +18,12 @@ class ActionType(StrEnum):
     TOGGLE_LOCK_ON = "toggle_lock_on"
     CAMERA = "camera"
     WAIT = "wait"
+    # Campaign (New Game) only: exploring, talking and menus.
+    INTERACT = "interact"
+    SPRINT = "sprint"
+    DPAD = "dpad"
+    OPEN_MENU = "open_menu"
+    MENU_BACK = "menu_back"
 
 
 class Direction(StrEnum):
@@ -33,9 +39,33 @@ class Direction(StrEnum):
 
 
 # Actions whose effect depends on a direction.
-DIRECTIONAL = {ActionType.MOVE, ActionType.ROLL, ActionType.CAMERA}
+DIRECTIONAL = {
+    ActionType.MOVE,
+    ActionType.ROLL,
+    ActionType.CAMERA,
+    ActionType.SPRINT,
+    ActionType.DPAD,
+}
 # Actions whose length the agent chooses (others have fixed animations).
-HELD = {ActionType.MOVE, ActionType.BLOCK, ActionType.CAMERA, ActionType.WAIT}
+HELD = {
+    ActionType.MOVE,
+    ActionType.BLOCK,
+    ActionType.CAMERA,
+    ActionType.WAIT,
+    ActionType.SPRINT,
+}
+# Actions only offered in campaign mode, so boss-fight results stay comparable.
+CAMPAIGN_ONLY = {
+    ActionType.INTERACT,
+    ActionType.SPRINT,
+    ActionType.DPAD,
+    ActionType.OPEN_MENU,
+    ActionType.MENU_BACK,
+}
+BOSS_ACTIONS = [t for t in ActionType if t not in CAMPAIGN_ONLY]
+CAMPAIGN_ACTIONS = list(ActionType)
+# D-pad presses use the four main directions: forward = up, back = down.
+DPAD_DIRECTIONS = {Direction.FORWARD, Direction.BACK, Direction.LEFT, Direction.RIGHT}
 
 MIN_DURATION_MS = 100
 MAX_DURATION_MS = 1500
@@ -68,6 +98,8 @@ class Action:
             raise ActionError(f"{atype.value} needs a direction")
         if atype not in DIRECTIONAL:
             adir = Direction.NONE
+        if atype is ActionType.DPAD and adir not in DPAD_DIRECTIONS:
+            raise ActionError("dpad needs forward, back, left or right")
         try:
             dur = int(duration_ms)
         except (TypeError, ValueError) as exc:
@@ -121,6 +153,9 @@ class GameState:
     boss_visible: bool = True
     boss_defeated: bool = False
     player_dead: bool = False
+    # Campaign mode: running totals since New Game.
+    bosses_defeated: int = 0
+    deaths: int = 0
 
     @property
     def player_hp_fraction(self) -> float:
@@ -177,6 +212,17 @@ class StepRecord:
 
 
 @dataclass
+class CampaignEvent:
+    """Something that happened during a campaign: a boss kill or a death."""
+
+    kind: str  # "boss_defeated" | "died"
+    step: int
+    elapsed_s: float
+    count: int  # running total of this kind, including this one
+    frame: str | None = None  # frame file saved with the event, relative to the run
+
+
+@dataclass
 class AttemptResult:
     scenario_id: str
     attempt: int
@@ -204,4 +250,30 @@ class AttemptResult:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AttemptResult:
         data = {k: v for k, v in data.items() if k != "won"}
+        return cls(**data)
+
+
+@dataclass
+class CampaignResult:
+    """The outcome of one New Game run."""
+
+    outcome: str  # "budget" | "max_steps" | "max_cost" | "error"
+    bosses_defeated: int
+    deaths: int
+    duration_s: float
+    steps: int
+    boss_times_s: list[float]  # elapsed time at each boss kill
+    latency_p50_s: float
+    latency_p95_s: float
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float | None = None
+    invalid_steps: int = 0
+    error: str | None = None
+
+    def to_dict(self) -> dict[str, Any]:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> CampaignResult:
         return cls(**data)

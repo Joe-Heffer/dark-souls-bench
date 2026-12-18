@@ -53,9 +53,21 @@ menus:
     - [A, 1.5]
     - [A, 1.5]
     - [A, 8.0]
+  # Campaign: from the title screen to gameplay with the standard character
+  # (Knight, no gift, default appearance). Empty means a person creates the
+  # character and presses Enter in the terminal when gameplay starts.
+  new_game: []
 
 # Seconds to wait for the boss bar after the entry actions.
 boss_bar_timeout_s: 30
 # Consecutive frames with the boss bar gone (after it was nearly empty)
 # that count as a win if no victory banner is seen.
 bar_gone_frames: 3
+
+# --- Campaign (New Game) --------------------------------------------------
+# Window class Hyprland reports for the game under Proton (Linux only); used
+# when the title does not match exactly.
+window_class: steam_app_570940
+# Seconds before the same kind of campaign event (boss kill, death) can be
+# counted again, so one banner is counted once.
+campaign_event_cooldown_s: 15

@@ -38,10 +38,10 @@ def controller():
     return GamepadController(pad, sleep=slept.append), pad, slept
 
 
-def test_roll_back_points_stick_then_taps_a():
+def test_roll_back_points_stick_then_taps_b():
     c, pad, _ = controller()
     c.perform(Action.make("roll", "back"))
-    assert pad.events[:3] == [("ls", 0.0, -1.0), ("press", "A"), ("release", "A")]
+    assert pad.events[:3] == [("ls", 0.0, -1.0), ("press", "B"), ("release", "B")]
 
 
 def test_held_and_trigger_actions():

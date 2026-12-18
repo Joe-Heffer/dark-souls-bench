@@ -32,7 +32,7 @@ The table is a starting proposal; change it if needed, but record the version us
 1. Play to the boss with the standard character and rest at the nearest bonfire.
 2. Walk to the fog gate and stand directly in front of it, facing it.
 3. Quit to the title screen (this saves the game).
-4. Copy `Documents\NBGI\DARK SOULS REMASTERED\<id>\DRAKS0005.sl2` here as `<scenario_id>.sl2`.
+4. Copy `Documents\NBGI\DARK SOULS REMASTERED\<id>\DRAKS0005.sl2` here as `<scenario_id>.sl2`. On Linux the folder is inside the Proton prefix: `<Steam library>/steamapps/compatdata/570940/pfx/drive_c/users/steamuser/Documents/NBGI/DARK SOULS REMASTERED/<id>/`.
 5. The character must be in save slot 1.
 
 For the Asylum Demon, make the save at the upper fog gate used to return after the first escape; the boss is below the ledge beyond it. For the Four Kings, stand at the edge of the drop into the Abyss with the Covenant of Artorias equipped (the one permitted ring).

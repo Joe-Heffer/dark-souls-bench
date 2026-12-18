@@ -135,3 +135,16 @@ def test_runs_on_mock(easy):
     assert r.outcome == "won"
     assert r.input_tokens > 0
     assert r.cost_usd > 0
+
+
+def test_haiku_requests_carry_no_fallbacks(easy):
+    client = FakeClient(
+        [tool_response([{"type": "wait", "direction": "none", "duration_ms": 200}])]
+    )
+    agent = ClaudeAgent(model="claude-haiku-5-5", client=client)
+    agent.reset(easy)
+    agent.act(obs())
+    req = client.calls[0]
+    assert "fallbacks" not in req
+    assert "betas" not in req
+    assert agent.describe()["fallbacks"] is False

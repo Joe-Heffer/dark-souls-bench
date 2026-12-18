@@ -35,28 +35,49 @@ def client_rect(hwnd: int) -> dict[str, int]:
 
 
 class WindowCapture:
-    def __init__(
-        self, title: str, width: int = 1024, height: int = 576, jpeg_quality: int = 80
-    ) -> None:
-        if sys.platform != "win32":
-            raise RuntimeError("the DSR backend only runs on Windows")
-        import mss
+    """The game window: Win32 and mss on Windows, Hyprland and grim on Linux."""
 
-        self.hwnd: int = find_window(title)
+    def __init__(
+        self,
+        title: str,
+        width: int = 1024,
+        height: int = 576,
+        jpeg_quality: int = 80,
+        window_class: str | None = None,
+    ) -> None:
         self.size: tuple[int, int] = (width, height)
         self.quality: int = jpeg_quality
-        self._mss: Any = mss.mss()
+        self._mss: Any = None
+        self._linux: Any = None
+        self.hwnd = 0
+        if sys.platform == "win32":
+            import mss
+
+            self.hwnd = find_window(title)
+            self._mss = mss.mss()
+        elif sys.platform == "linux":
+            from .linux import DEFAULT_WINDOW_CLASS, HyprlandWindow
+
+            self._linux = HyprlandWindow(title, window_class or DEFAULT_WINDOW_CLASS)
+        else:
+            raise RuntimeError("the DSR backend runs on Windows, or on Linux under Hyprland")
 
     def focus(self) -> None:
-        focus_window(self.hwnd)
+        if self._linux is not None:
+            self._linux.focus()
+        else:
+            focus_window(self.hwnd)
 
     def grab(self) -> Image:
         """Return the client area as a PIL image, resized to the configured size."""
-        from PIL import Image
+        from PIL import Image as PILImage
 
-        shot = self._mss.grab(client_rect(self.hwnd))
-        img = Image.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
-        return img.resize(self.size, Image.Resampling.BILINEAR)
+        if self._linux is not None:
+            img: Image = self._linux.grab()
+        else:
+            shot = self._mss.grab(client_rect(self.hwnd))
+            img = PILImage.frombytes("RGB", shot.size, shot.bgra, "raw", "BGRX")
+        return img.resize(self.size, PILImage.Resampling.BILINEAR)
 
     def to_jpeg(self, img: Image) -> bytes:
         buf = io.BytesIO()
@@ -64,4 +85,5 @@ class WindowCapture:
         return buf.getvalue()
 
     def close(self) -> None:
-        self._mss.close()
+        if self._mss is not None:
+            self._mss.close()

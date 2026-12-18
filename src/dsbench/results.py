@@ -6,6 +6,12 @@ results/<run_id>/
   steps/<scenario>_<n>.jsonl   per-step trajectory
   frames/<scenario>_<n>/<step>.jpg   (only with --save-frames)
   summary.json          GauntletScore, written at the end
+
+A campaign run (run.json has "mode": "campaign") instead has:
+  steps/campaign_1.jsonl        per-step trajectory
+  events.jsonl                  boss kills and deaths (CampaignEvent per line)
+  events/<kind>_<n>.jpg         the frame on screen at each event
+  summary.json                  CampaignResult, written at the end
 """
 
 from __future__ import annotations
@@ -17,7 +23,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from .scoring import GauntletScore, score_gauntlet
-from .types import AttemptResult, StepRecord
+from .types import AttemptResult, CampaignEvent, CampaignResult, StepRecord
 
 
 def new_run_id(agent_label: str) -> str:
@@ -57,10 +63,48 @@ class RunRecorder:
         with (self.dir / "attempts.jsonl").open("a", encoding="utf-8") as f:
             f.write(json.dumps(result.to_dict()) + "\n")
 
+    def record_event(self, event: CampaignEvent, frame: bytes | None = None) -> None:
+        """Log a campaign event, always keeping its frame (even without --save-frames)."""
+        if frame:
+            d = self.dir / "events"
+            d.mkdir(exist_ok=True)
+            name = f"{event.kind}_{event.count:03d}.jpg"
+            (d / name).write_bytes(frame)
+            event.frame = f"events/{name}"
+        with (self.dir / "events.jsonl").open("a", encoding="utf-8") as f:
+            f.write(json.dumps(asdict(event)) + "\n")
+
+    def finish_campaign(self, result: CampaignResult) -> CampaignResult:
+        self._write_json("summary.json", result.to_dict())
+        return result
+
     def finish(self, results: list[AttemptResult]) -> GauntletScore:
         score = score_gauntlet(results, order=cast("list[str] | None", self.meta.get("scenarios")))
         self._write_json("summary.json", score.to_dict())
         return score
+
+
+def is_campaign(meta: dict[str, Any]) -> bool:
+    return meta.get("mode") == "campaign"
+
+
+def load_campaign(run_dir: str | Path) -> CampaignResult | None:
+    """The result of a finished campaign run, or None if it did not finish."""
+    summary = Path(run_dir) / "summary.json"
+    if not summary.exists():
+        return None
+    return CampaignResult.from_dict(json.loads(summary.read_text(encoding="utf-8")))
+
+
+def load_events(run_dir: str | Path) -> list[CampaignEvent]:
+    path = Path(run_dir) / "events.jsonl"
+    if not path.exists():
+        return []
+    return [
+        CampaignEvent(**json.loads(line))
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    ]
 
 
 def load_run(run_dir: str | Path) -> tuple[dict[str, Any], list[AttemptResult]]:
