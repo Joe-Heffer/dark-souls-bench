@@ -167,15 +167,21 @@ class DSRBackend:
 
         self.cfg = load_config(config)
         cap = self.cfg["capture"]
+        # The pad comes first: on Linux the game must find it at launch, as
+        # plugging a controller into a running game makes it exit.
+        self._raw_pad = pad or default_pad()
+        self.pad = GamepadController(self._raw_pad)
+        wait_s = float(self.cfg.get("window_wait_s", 0)) if sys.platform == "linux" else 0.0
+        if wait_s:
+            log.info("virtual pad ready; launch the game now (waiting up to %.0fs)", wait_s)
         self.capture = WindowCapture(
             self.cfg["window_title"],
             cap["width"],
             cap["height"],
             cap["jpeg_quality"],
             window_class=self.cfg.get("window_class"),
+            wait_s=wait_s,
         )
-        self._raw_pad = pad or default_pad()
-        self.pad = GamepadController(self._raw_pad)
         self.pixels = PixelConfig.from_dict(self.cfg["pixels"])
         self.manual_start = manual_start
         self._saves: SaveManager | None = None

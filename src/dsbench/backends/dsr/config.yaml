@@ -68,6 +68,10 @@ bar_gone_frames: 3
 # Window class Hyprland reports for the game under Proton (Linux only); used
 # when the title does not match exactly.
 window_class: steam_app_570940
+# Linux only: seconds to wait for the game window after the virtual pad is
+# made. Start the harness first, then launch the game, so the game finds the
+# pad at start-up (it exits if a controller is plugged in while it runs).
+window_wait_s: 300
 # Seconds before the same kind of campaign event (boss kill, death) can be
 # counted again, so one banner is counted once.
 campaign_event_cooldown_s: 15
