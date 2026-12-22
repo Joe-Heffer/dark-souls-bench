@@ -233,7 +233,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="mock backend only: freeze the simulation while the agent thinks",
     )
-    r.add_argument("--model", help="model id for model-backed agents (OpenRouter: vendor/model)")
+    r.add_argument("--model", help="model id (OpenRouter: e.g. anthropic/claude-sonnet-5.6)")
     r.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
     r.add_argument("--frames", type=int, default=2, help="screenshots per request")
     r.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
@@ -257,7 +257,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="mock backend only: freeze the simulation while the agent thinks",
     )
-    cg.add_argument("--model", help="model id for model-backed agents (OpenRouter: vendor/model)")
+    cg.add_argument("--model", help="model id (OpenRouter: e.g. anthropic/claude-sonnet-5.6)")
     cg.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
     cg.add_argument("--frames", type=int, default=2, help="screenshots per request")
     cg.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
@@ -281,7 +281,7 @@ def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
     if getattr(args, "agent", None) == "openrouter" and not args.model:
-        parser.error("--agent openrouter needs --model, e.g. openai/gpt-5")
+        parser.error("--agent openrouter needs --model, e.g. anthropic/claude-sonnet-5.6")
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(message)s")
     return int(args.func(args))
 

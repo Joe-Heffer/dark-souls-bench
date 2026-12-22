@@ -142,8 +142,11 @@ def test_runs_on_mock(easy):
 
 def test_factory_and_model_required(monkeypatch):
     monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    checked = []
+    monkeypatch.setattr(OpenRouterClient, "check", lambda self, model: checked.append(model))
     agent = make_agent("openrouter", model="vendor/model", effort="low")
     assert agent.describe()["model"] == "vendor/model"
+    assert checked == ["vendor/model"]
     with pytest.raises(ValueError, match="--model"):
         make_agent("openrouter")
 
@@ -185,3 +188,79 @@ def test_client_posts_json(monkeypatch):
     assert seen["auth"] == "Bearer secret"
     assert seen["body"] == {"model": "m"}
     assert body["choices"]
+
+
+MODELS = {
+    "data": [
+        {
+            "id": "vendor/model",
+            "architecture": {"input_modalities": ["text", "image"]},
+            "supported_parameters": ["tools", "tool_choice"],
+        },
+        {
+            "id": "vendor/text-only",
+            "architecture": {"input_modalities": ["text"]},
+            "supported_parameters": ["tools"],
+        },
+        {
+            "id": "vendor/no-tools",
+            "architecture": {"input_modalities": ["text", "image"]},
+            "supported_parameters": ["max_tokens"],
+        },
+    ]
+}
+
+
+def fake_send(key_ok=True):
+    def send(self, path, request=None):
+        if path == "/key":
+            if not key_ok:
+                raise OpenRouterError("HTTP 401: no auth")
+            return {"data": {}}
+        assert path == "/models"
+        return MODELS
+
+    return send
+
+
+def test_check_accepts_capable_model(monkeypatch):
+    monkeypatch.setattr(OpenRouterClient, "_send", fake_send())
+    OpenRouterClient(api_key="k").check("vendor/model")
+
+
+@pytest.mark.parametrize(
+    ("model", "message"),
+    [
+        ("vendor/modle", "did you mean vendor/model"),
+        ("nobody/zzz", "not an OpenRouter model id"),
+        ("vendor/text-only", "does not take images"),
+        ("vendor/no-tools", "does not support tool calls"),
+    ],
+)
+def test_check_rejects_bad_models(monkeypatch, model, message):
+    monkeypatch.setattr(OpenRouterClient, "_send", fake_send())
+    with pytest.raises(OpenRouterError, match=message):
+        OpenRouterClient(api_key="k").check(model)
+
+
+def test_check_rejects_bad_key(monkeypatch):
+    monkeypatch.setattr(OpenRouterClient, "_send", fake_send(key_ok=False))
+    with pytest.raises(OpenRouterError, match="rejected OPENROUTER_API_KEY"):
+        OpenRouterClient(api_key="k").check("vendor/model")
+
+
+def test_check_passes_other_errors_on(monkeypatch):
+    def send(self, path, request=None):
+        raise OpenRouterError("request failed: offline")
+
+    monkeypatch.setattr(OpenRouterClient, "_send", send)
+    with pytest.raises(OpenRouterError, match="offline"):
+        OpenRouterClient(api_key="k").check("vendor/model")
+
+
+def test_cli_fails_before_the_run(monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "k")
+    monkeypatch.setattr(OpenRouterClient, "_send", fake_send())
+    with pytest.raises(OpenRouterError, match="did you mean"):
+        main(["run", "--agent", "openrouter", "--model", "vendor/modle", "--out", str(tmp_path)])
+    assert not any(tmp_path.iterdir())  # no results folder for a run that never started

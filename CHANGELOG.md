@@ -17,6 +17,7 @@ All notable changes are recorded here. The format follows
 * Auto-merge of passing minor and patch Dependabot PRs, and a `pip-audit` CI job for known vulnerabilities.
 
 ### Changed
+* The `openrouter` agent checks the API key and model id before the run starts, and names close matches for a wrong id, instead of turning every step into a WAIT.
 * Split the README into concise overview + focused guides in `docs/` (`getting-started.md`, `agents.md`, `cli.md`, `architecture.md`).
 * Linux: the virtual pad is created before the game window is looked up, and the harness waits up to `window_wait_s` (300 s) for the game, so the game can be launched after the harness. The game exits if a controller is plugged in while it runs.
 * Linux: the game window is focused with Hyprland's Lua dispatcher (0.55+), falling back to `focuswindow`.

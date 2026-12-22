@@ -31,7 +31,7 @@ uv run dsbench report results -o results/REPORT.md
 
 ```bash
 export OPENROUTER_API_KEY=...
-uv run dsbench run --agent openrouter --model vendor/model --only asylum_demon --attempts 1
+uv run dsbench run --agent openrouter --model anthropic/claude-sonnet-5.6 --only asylum_demon --attempts 1
 ```
 
 ## Running on the real game

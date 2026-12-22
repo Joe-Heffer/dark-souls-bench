@@ -34,7 +34,7 @@ uv run dsbench run --backend dsr --agent claude --effort low
 | `--no-hud` | off | Vision-only track: hide HUD numbers from the agent. |
 | `--save-frames` | off | Save every screenshot into the results folder. |
 | `--no-simulated-latency` | off | Simulator only: freeze the simulation while the agent thinks. |
-| `--model ID` | agent default | Model id for model-backed agents (required for `openrouter`, e.g. `vendor/model`). |
+| `--model ID` | agent default | Model id for model-backed agents (required for `openrouter`, e.g. `anthropic/claude-sonnet-5.6`). |
 | `--effort LEVEL` | unset | `low`, `medium`, `high`, `xhigh` or `max`. |
 | `--frames N` | `2` | Screenshots sent per request for model agents. |
 | `--no-fallbacks` | off | Disable refusal fallbacks. |

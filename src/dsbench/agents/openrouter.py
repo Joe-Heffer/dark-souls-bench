@@ -7,12 +7,15 @@ Claude adapter, translated to the Chat Completions format. Requests are stateles
 for the same reasons (bounded context and latency).
 
 It talks to the API with the standard library, so it needs no extra dependency.
-Set `OPENROUTER_API_KEY` to use it.
+Set `OPENROUTER_API_KEY` to use it. Before the run starts it checks the key and
+that the model exists and takes images and tool calls, because the runner turns
+each failed step into a WAIT and a wrong model id would otherwise waste a run.
 """
 
 from __future__ import annotations
 
 import base64
+import difflib
 import json
 import os
 import urllib.error
@@ -79,10 +82,11 @@ class OpenRouterClient:
         self.api_key = key
         self.base_url = base_url.rstrip("/")
 
-    def create(self, request: dict[str, Any]) -> dict[str, Any]:
+    def _send(self, path: str, request: dict[str, Any] | None = None) -> dict[str, Any]:
+        """GET `path`, or POST `request` to it as JSON."""
         http_request = urllib.request.Request(
-            f"{self.base_url}/chat/completions",
-            data=json.dumps(request).encode("utf-8"),
+            f"{self.base_url}{path}",
+            data=None if request is None else json.dumps(request).encode("utf-8"),
             headers={
                 "Authorization": f"Bearer {self.api_key}",
                 "Content-Type": "application/json",
@@ -99,10 +103,37 @@ class OpenRouterClient:
             raise OpenRouterError(f"request failed: {exc}") from exc
         if not isinstance(body, dict):
             raise OpenRouterError("unexpected response")
+        return body
+
+    def create(self, request: dict[str, Any]) -> dict[str, Any]:
+        body = self._send("/chat/completions", request)
         # OpenRouter reports upstream failures as a 200 with an `error` object.
         if "error" in body and not body.get("choices"):
             raise OpenRouterError(str(body["error"])[:300])
         return body
+
+    def check(self, model: str) -> None:
+        """Fail fast on a rejected key or a model that cannot play."""
+        try:
+            self._send("/key")
+        except OpenRouterError as exc:
+            if "HTTP 401" in str(exc):
+                raise OpenRouterError(f"OpenRouter rejected {API_KEY_ENV}") from exc
+            raise
+        models = self._send("/models").get("data") or []
+        info = {m.get("id"): m for m in models if isinstance(m, dict)}
+        if model not in info:
+            close = difflib.get_close_matches(model, [str(k) for k in info], n=3)
+            hint = f"; did you mean {', '.join(close)}?" if close else ""
+            raise OpenRouterError(
+                f"{model!r} is not an OpenRouter model id (see https://openrouter.ai/models){hint}"
+            )
+        m = info[model]
+        modalities = (m.get("architecture") or {}).get("input_modalities") or []
+        if "image" not in modalities:
+            raise OpenRouterError(f"{model} does not take images, which the agent needs")
+        if "tools" not in (m.get("supported_parameters") or []):
+            raise OpenRouterError(f"{model} does not support tool calls, which the agent needs")
 
 
 def _usage_dict(usage: Any) -> dict[str, int]:
@@ -142,13 +173,16 @@ class OpenRouterAgent:
     ):
         if not model:
             raise ValueError(
-                "the openrouter agent needs --model, e.g. 'anthropic/claude-sonnet-5-5'"
+                "the openrouter agent needs --model, e.g. 'anthropic/claude-sonnet-5.6'"
             )
         self.model = model
         self.effort = effort
         self.frames_in_context = max(1, frames_in_context)
         self.max_tokens = max_tokens
-        self.client = client if client is not None else OpenRouterClient()
+        if client is None:
+            client = OpenRouterClient()
+            client.check(model)
+        self.client = client
         self.scenario: Scenario | None = None
         self.frames: deque[bytes] = deque(maxlen=self.frames_in_context)
         self.notes = ""
