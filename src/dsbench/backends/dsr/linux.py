@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import io
 import json
+import logging
 import re
 import shutil
 import subprocess
@@ -21,6 +22,8 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from PIL.Image import Image
+
+log = logging.getLogger(__name__)
 
 APP_ID = "570940"
 DEFAULT_WINDOW_CLASS = f"steam_app_{APP_ID}"
@@ -76,6 +79,7 @@ class HyprlandWindow:
         """
         self.title = title
         self.window_class = window_class
+        self.window_capture = True  # until grim turns out not to support it
         deadline = time.monotonic() + wait_s
         while True:
             try:
@@ -99,15 +103,41 @@ class HyprlandWindow:
         except subprocess.CalledProcessError:
             _run(["hyprctl", "dispatch", "focuswindow", address])
 
-    def grab(self) -> Image:
-        from PIL import Image
+    def is_focused(self) -> bool:
+        # `activewindow` is empty on an empty workspace, unlike focusHistoryID.
+        active: dict[str, Any] = json.loads(_run(["hyprctl", "activewindow", "-j"]))
+        return bool(active) and active.get("address") == self._find()["address"]
 
+    def grab_window(self) -> Image | None:
+        """Capture the window's own contents, or None if that is not supported.
+
+        Nothing else on the desktop can appear in the image. Needs grim 1.5+
+        and a Hyprland version that reports `stableId`.
+        """
+        self.client = self._find()
+        stable_id = self.client.get("stableId")
+        if not self.window_capture or not stable_id:
+            return None
+        try:
+            return self._grim("-T", str(stable_id))
+        except subprocess.CalledProcessError:
+            self._find()  # a closed game is an error, not a missing feature
+            log.warning("grim cannot capture single windows; capturing the screen area instead")
+            self.window_capture = False
+            return None
+
+    def grab_region(self) -> Image:
+        """Capture the screen area where the window is, with anything drawn over it."""
         # Re-read the position so a moved or resized window is still captured.
         self.client = self._find()
         x, y, w, h = window_geometry(self.client)
-        ppm = _run(["grim", "-g", f"{x},{y} {w}x{h}", "-t", "ppm", "-"], binary=True)
-        img = Image.open(io.BytesIO(ppm))
-        return img.convert("RGB")
+        return self._grim("-g", f"{x},{y} {w}x{h}")
+
+    def _grim(self, *target: str) -> Image:
+        from PIL import Image
+
+        ppm = _run(["grim", *target, "-t", "ppm", "-"], binary=True)
+        return Image.open(io.BytesIO(ppm)).convert("RGB")
 
 
 # -- save folder ---------------------------------------------------------------------

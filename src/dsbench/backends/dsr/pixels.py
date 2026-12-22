@@ -14,6 +14,9 @@ from typing import TYPE_CHECKING, Any, cast
 if TYPE_CHECKING:
     from PIL.Image import Image
 
+# A bar must be lit within this fraction of its left end to count as a bar.
+BAR_START = 0.05
+
 Region = tuple[float, float, float, float]  # x0, y0, x1, y1 as fractions
 
 
@@ -67,17 +70,23 @@ def bar_fraction(
 
     A column counts as filled when most pixels in it match the colour; the
     result is the rightmost filled column over the region width, which is
-    robust to small gaps from text or effects over the bar.
+    robust to small gaps from text or effects over the bar. Bars fill from the
+    left, so colour that starts further along (such as a glowing orange message
+    on the ground) is not a bar and reads as 0.
     """
     crop = _crop(img, region).convert("RGB")
     w, h = crop.size
     px = crop.load()
     assert px is not None
-    rightmost = -1
+    leftmost = rightmost = -1
     for x in range(w):
         hits = sum(1 for y in range(h) if predicate(cast("tuple[int, int, int]", px[x, y])))
         if hits * 2 >= h:
+            if leftmost < 0:
+                leftmost = x
             rightmost = x
+    if leftmost > BAR_START * w:
+        return 0.0
     return (rightmost + 1) / w if w else 0.0
 
 

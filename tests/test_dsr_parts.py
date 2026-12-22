@@ -5,7 +5,7 @@ from PIL import Image, ImageDraw
 from dsbench.backends.dsr.backend import FightTracker, load_config
 from dsbench.backends.dsr.gamepad import GamepadController
 from dsbench.backends.dsr.pixels import PixelConfig, PixelReading, read_pixels
-from dsbench.backends.dsr.saves import SAVE_NAME, SaveManager
+from dsbench.backends.dsr.saves import KEEP_RESTORED, SAVE_NAME, SaveManager
 from dsbench.types import Action
 
 
@@ -121,3 +121,33 @@ def test_save_manager_backs_up_and_restores(tmp_path):
     m.restore()
     assert (game / SAVE_NAME).read_bytes() == b"players own save"
     assert not m.backup.exists()
+
+
+def test_restored_backup_is_kept_in_case_the_game_saves_over_it(tmp_path):
+    (tmp_path / SAVE_NAME).write_bytes(b"mine")
+    m = SaveManager(tmp_path, tmp_path)
+    m.clear()
+    m.restore()
+    (tmp_path / SAVE_NAME).write_bytes(b"autosave from a game still running")
+    kept = list(tmp_path.glob(f"{SAVE_NAME}.dsbench-restored-*"))
+    assert [p.read_bytes() for p in kept] == [b"mine"]
+
+
+def test_old_restored_backups_are_pruned(tmp_path):
+    for i in range(KEEP_RESTORED + 3):
+        (tmp_path / SAVE_NAME).write_bytes(str(i).encode())
+        SaveManager(tmp_path, tmp_path).restore()
+    kept = sorted(tmp_path.glob(f"{SAVE_NAME}.dsbench-restored-*"))
+    assert len(kept) == KEEP_RESTORED
+    assert kept[-1].read_bytes() == str(KEEP_RESTORED + 2).encode()
+
+
+def test_red_that_does_not_start_at_the_left_is_not_a_bar():
+    cfg = PixelConfig.from_dict(load_config()["pixels"])
+    w, h = 1024, 576
+    img = Image.new("RGB", (w, h), (10, 10, 10))
+    x0, y0, x1, y1 = cfg.boss_hp
+    # A glowing message on the ground, crossing the right half of the region.
+    mid = (x0 + x1) / 2
+    ImageDraw.Draw(img).rectangle([mid * w, y0 * h, x1 * w, y1 * h], fill=(230, 60, 10))
+    assert read_pixels(img, cfg).boss_hp == 0.0

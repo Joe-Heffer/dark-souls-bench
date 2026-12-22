@@ -40,6 +40,7 @@ log = logging.getLogger(__name__)
 DEFAULT_CONFIG = Path(__file__).with_name("config.yaml")
 REPO_ROOT = Path(__file__).resolve().parents[4]
 RESPAWN_WAIT_S = 9.0
+HUD_CHECKS = 10  # readings, 0.25 s apart, before warning that there is no HUD
 
 
 def load_config(path: str | Path | None = None) -> dict[str, Any]:
@@ -169,6 +170,8 @@ class DSRBackend:
         cap = self.cfg["capture"]
         # The pad comes first: on Linux the game must find it at launch, as
         # plugging a controller into a running game makes it exit.
+        if pad is None and sys.platform == "linux":
+            self._warn_if_running()
         self._raw_pad = pad or default_pad()
         self.pad = GamepadController(self._raw_pad)
         wait_s = float(self.cfg.get("window_wait_s", 0)) if sys.platform == "linux" else 0.0
@@ -181,6 +184,9 @@ class DSRBackend:
             cap["jpeg_quality"],
             window_class=self.cfg.get("window_class"),
             wait_s=wait_s,
+            guard_focus=True,
+            refocus_after_s=float(self.cfg.get("refocus_after_s", 5)),
+            focus_timeout_s=float(self.cfg.get("focus_timeout_s", 30)),
         )
         self.pixels = PixelConfig.from_dict(self.cfg["pixels"])
         self.manual_start = manual_start
@@ -199,6 +205,31 @@ class DSRBackend:
         self._frame_at = 0.0
 
     # -- helpers ---------------------------------------------------------------------
+
+    def _warn_if_running(self) -> None:
+        from .linux import DEFAULT_WINDOW_CLASS, HyprlandWindow
+
+        try:
+            HyprlandWindow(
+                self.cfg["window_title"], self.cfg.get("window_class") or DEFAULT_WINDOW_CLASS
+            )
+        except RuntimeError:
+            return
+        log.warning(
+            "the game is already running, so it may exit or ignore the virtual pad; "
+            "if so, close it, start the harness, then launch the game"
+        )
+
+    def _check_hud(self) -> None:
+        """Warn if no health bar can be read once the player is in control."""
+        for _ in range(HUD_CHECKS):
+            if read_pixels(self._grab(0), self.pixels).player_hp > 0:
+                return
+            time.sleep(0.25)
+        log.warning(
+            "cannot read the player's health bar, so HP and boss kills will not be tracked; "
+            "turn the HUD on in the game options and check with `dsbench calibrate`"
+        )
 
     def _save_dir(self) -> Path | None:
         from .saves import default_save_dir
@@ -252,7 +283,9 @@ class DSRBackend:
             if read_pixels(self._grab(0), self.pixels).boss_hp > 0:
                 return
             time.sleep(0.25)
-        raise RuntimeError(f"boss health bar did not appear for {scenario.name}")
+        raise RuntimeError(
+            f"boss health bar did not appear for {scenario.name}; is the HUD turned on?"
+        )
 
     def start_new_game(self) -> None:
         """Begin a campaign: New Game with the standard character, then hand over."""
@@ -273,6 +306,7 @@ class DSRBackend:
             self.capture.focus()
         else:
             raise RuntimeError("set menus.new_game in the config, or start manually")
+        self._check_hud()
 
     def _campaign_state(self, r: PixelReading) -> GameState:
         assert self.campaign is not None
@@ -325,6 +359,7 @@ class DSRBackend:
         return self.capture.to_jpeg(self._grab())
 
     def act(self, actions: list[Action]) -> None:
+        self.capture.ensure_focus()
         if self.campaign is not None:
             self.pad.perform_all(actions)
             self._frame = None
@@ -343,7 +378,14 @@ class DSRBackend:
     def close(self) -> None:
         try:
             if not self.at_title:
+                # After Ctrl+C the terminal has focus. The game must be back at
+                # the title screen before the save is restored, or it will save
+                # over it.
+                self.capture.focus()
+                time.sleep(0.5)
                 self._menu("quit_to_title")
+        except Exception as exc:
+            log.warning("could not return the game to the title screen: %s", exc)
         finally:
             if self._saves is not None:
                 self._saves.restore()

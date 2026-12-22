@@ -58,6 +58,12 @@ menus:
   # character and presses Enter in the terminal when gameplay starts.
   new_game: []
 
+# If the game loses focus during a run, wait this long before taking it back
+# (time to press Ctrl+C in the terminal), and stop the run if the game still
+# has no focus after focus_timeout_s.
+refocus_after_s: 5
+focus_timeout_s: 30
+
 # Seconds to wait for the boss bar after the entry actions.
 boss_bar_timeout_s: 30
 # Consecutive frames with the boss bar gone (after it was nearly empty)

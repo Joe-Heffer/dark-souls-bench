@@ -24,6 +24,13 @@ All notable changes are recorded here. The format follows
 * Roll is now on B, matching the game's default layout (A is interact); fog gates are entered with the new `interact` action.
 * Wider ruff rule set (`SIM`, `RUF`, `PT`, `C4`, `PTH`).
 
+### Fixed
+* Real game: the agent no longer gets screenshots of the desktop when another window or workspace is in front. Linux captures the game window itself (`grim` 1.5+); otherwise the screen is only captured while the game has focus.
+* Real game: the harness takes focus back before acting if the game has lost it (`refocus_after_s`, `focus_timeout_s`).
+* Real game: the game is focused before quitting to the title at the end of a run, and restored save backups are kept, so stopping with Ctrl+C no longer risks losing the player's save.
+* Glowing orange messages on the ground are no longer read as a boss health bar.
+* Warnings when the HUD cannot be read at the start of a campaign, and when the game was started before the virtual pad (Linux).
+
 ## [0.1.0]
 
 ### Added

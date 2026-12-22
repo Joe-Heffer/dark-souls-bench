@@ -1,6 +1,6 @@
 # Running on Linux (Proton and Hyprland)
 
-These are notes from running the real-game backend on an Arch-based desktop (Omarchy) with Hyprland 0.57 and Proton Experimental. The harness finds the window with `hyprctl`, captures it with `grim`, and plays through a virtual Xbox 360 pad made with uinput.
+These are notes from running the real-game backend on an Arch-based desktop (Omarchy) with Hyprland 0.57 and Proton Experimental. The harness finds the window with `hyprctl`, captures it with `grim` (1.5 or later recommended), and plays through a virtual Xbox 360 pad made with uinput.
 
 ## Quick start
 
@@ -32,19 +32,24 @@ Also:
 
 ## Game settings
 
-* **Turn the HUD on.** HP, stamina and boss HP are read from the HUD bars. With the HUD off, every reading is 0: the agent is told it has no health, and in the gauntlet two frames at 0 HP count as a death. `dsbench calibrate` shows `HP 0.0%` with the character in control if the HUD is off.
+* **Turn the HUD on.** HP, stamina and boss HP are read from the HUD bars. With the HUD off, every reading is 0 (a campaign logs a warning at the start): the agent is told it has no health, and in the gauntlet two frames at 0 HP count as a death. `dsbench calibrate` shows `HP 0.0%` with the character in control if the HUD is off.
 * Play fullscreen or borderless at 16:9. Fullscreen 1920×1080 works.
 
 ## Hyprland
 
 * **Lua dispatchers.** Hyprland 0.55+ with the Lua config no longer accepts `hyprctl dispatch focuswindow address:0x...` (it exits with status 7: `')' expected near 'address'`). The harness first tries `hyprctl dispatch 'hl.dsp.focus({ window = "address:0x..." })'`, then falls back to the old form for older Hyprland versions.
 * **Window lookup.** The window is matched by its title (`DARK SOULS™: REMASTERED`), then by its class `steam_app_570940`. Its position is read again before every capture, so it can be on any monitor; on a multi-monitor setup `at` is in the global layout (for example `[2560, 0]` for a second screen).
-* **Bar overlay.** `grim` captures what is composited on screen. If the game is not focused, the desktop bar (26 px on Omarchy) is drawn over the top of the capture. The HUD sits below the bar, so readings are unaffected, but screenshots sent to the agent show it until the game is focused. The harness focuses the game before handing over.
-* Focusing the game takes keyboard focus away from your terminal. Use another monitor for the terminal if you can.
+* **Window capture.** With `grim` 1.5+ and a Hyprland version that reports `stableId` (tested on 0.57), the harness captures the game window itself, so the desktop, bar and notifications never appear in screenshots sent to the agent. Otherwise it captures the screen area where the window is, and only while the game has focus; the bar or a notification can still be drawn over that.
+* **Keep the game focused.** The harness checks focus before every set of actions. If you switch away, it waits `refocus_after_s` (5 s by default) and then takes focus back; the game does not pause meanwhile. To stop a run, switch to the terminal and press Ctrl+C within that time. If the game cannot be focused for `focus_timeout_s` (30 s), the run ends with an error.
+* Use another monitor for the terminal if you can, so that you can watch the log during a run.
 
 ## Steam paths
 
 The save folder is found from Steam's `libraryfolders.vdf`, so games in a second library (for example `/mnt/data/SteamLibrary`) work. The Proton prefix and its `compatdata/570940` folder are inside that library, not under `~/.local/share/Steam`.
+
+## Your own save
+
+The harness backs up your save and restores it at the end, after returning the game to the title screen. If the game is still in play at that point, it can save over the restored file. Restored backups are therefore kept next to the save as `DRAKS0005.sl2.dsbench-restored-<time>` (the latest 10): to recover one, close the game and copy it over `DRAKS0005.sl2`.
 
 ## Models on OpenRouter
 
