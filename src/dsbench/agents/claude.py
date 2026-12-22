@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import base64
 import json
+import os
 from collections import deque
 from typing import Any
 
@@ -224,6 +225,10 @@ class ClaudeAgent:
         self.max_tokens = max_tokens
         self.use_fallbacks = use_fallbacks and model not in NO_SERVER_FALLBACK
         if client is None:
+            if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
+                # Without this the SDK raises on every step, and the runner turns
+                # each failure into a WAIT, so a whole run is wasted.
+                raise RuntimeError("set ANTHROPIC_API_KEY to use the claude agent")
             import anthropic
 
             client = anthropic.Anthropic()

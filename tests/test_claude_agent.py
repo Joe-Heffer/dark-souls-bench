@@ -1,5 +1,7 @@
 from types import SimpleNamespace
 
+import pytest
+
 from dsbench.agents.claude import ACT_TOOL, FALLBACK_BETA, ClaudeAgent, estimate_cost
 from dsbench.backends.mock import MockBackend
 from dsbench.runner import run_attempt
@@ -148,3 +150,10 @@ def test_haiku_requests_carry_no_fallbacks(easy):
     assert "fallbacks" not in req
     assert "betas" not in req
     assert agent.describe()["fallbacks"] is False
+
+
+def test_missing_api_key_fails_fast(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
+    with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
+        ClaudeAgent()
