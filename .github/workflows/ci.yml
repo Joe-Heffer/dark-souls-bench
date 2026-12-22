@@ -46,10 +46,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
+      # Ignored advisories (remove each once a fixed release is locked):
+      # * CVE-2026-137940 (GHSA-rr9w-vmjp-9cg9): Pillow ImageMath integer divide/modulo crash.
+      #   No fixed release yet (affects <= 13.0.0) and dsbench never uses ImageMath.
       - name: Audit locked dependencies for known vulnerabilities
         run: |
           uv export --frozen --all-extras --no-emit-project --format requirements-txt -o requirements-audit.txt
-          uvx pip-audit --requirement requirements-audit.txt --no-deps --disable-pip
+          uvx pip-audit --requirement requirements-audit.txt --no-deps --disable-pip \
+            --ignore-vuln CVE-2026-137940
 
   test:
     name: Test (py${{ matrix.python }}, ${{ matrix.os }})
