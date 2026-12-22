@@ -1,6 +1,18 @@
 # Running on Linux (Proton and Hyprland)
 
-These are notes from getting the real-game backend running on an Arch-based desktop (Omarchy) with Hyprland 0.57 and Proton Experimental. Read them alongside the Linux section of the README.
+These are notes from running the real-game backend on an Arch-based desktop (Omarchy) with Hyprland 0.57 and Proton Experimental. The harness finds the window with `hyprctl`, captures it with `grim`, and plays through a virtual Xbox 360 pad made with uinput.
+
+## Quick start
+
+Install `grim`, make sure your user can write to `/dev/uinput`, then:
+
+```bash
+uv sync --extra claude --extra linux
+uv run dsbench calibrate
+uv run dsbench campaign --backend dsr --agent claude --model claude-haiku-5-5 --budget 2h --max-cost 20
+```
+
+With an empty `menus.new_game` (the default), the harness asks you to create the standard character and press Enter when you are in control.
 
 ## Order of start-up matters: harness first, then the game
 
