@@ -9,9 +9,11 @@ from __future__ import annotations
 import os
 import shutil
 import sys
+from datetime import UTC, datetime
 from pathlib import Path
 
 SAVE_NAME = "DRAKS0005.sl2"
+KEEP_RESTORED = 10  # old backups kept after they are restored
 
 
 def _single_save_dir(roots: list[Path]) -> Path | None:
@@ -74,6 +76,15 @@ class SaveManager:
             self.target.unlink()
 
     def restore(self) -> None:
-        if self.backup.exists():
-            shutil.copy2(self.backup, self.target)
-            self.backup.unlink()
+        """Put the player's save back, keeping the backup under a dated name.
+
+        A game that is still running can save over the restored file, so the
+        backup must outlive the run.
+        """
+        if not self.backup.exists():
+            return
+        shutil.copy2(self.backup, self.target)
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%fZ")
+        self.backup.replace(self.save_dir / f"{SAVE_NAME}.dsbench-restored-{stamp}")
+        for old in sorted(self.save_dir.glob(f"{SAVE_NAME}.dsbench-restored-*"))[:-KEEP_RESTORED]:
+            old.unlink()
