@@ -1,6 +1,9 @@
 name: Dependabot auto-merge
 
-on: pull_request_target
+# `pull_request`, not `pull_request_target`: GitHub blocks the latter on public
+# repositories by default. Dependabot's `pull_request` runs still get the write
+# permissions granted below.
+on: pull_request
 
 permissions:
   contents: write
@@ -17,11 +20,10 @@ jobs:
         with:
           github-token: ${{ secrets.GITHUB_TOKEN }}
       # Minor and patch updates merge once required checks pass. Major updates need a review.
-      - name: Approve and enable auto-merge
+      # No approval step: the ruleset needs none, and Actions may not approve pull requests here.
+      - name: Enable auto-merge
         if: steps.metadata.outputs.update-type != 'version-update:semver-major'
-        run: |
-          gh pr review --approve "$PR_URL"
-          gh pr merge --auto --squash "$PR_URL"
+        run: gh pr merge --auto --squash "$PR_URL"
         env:
           PR_URL: ${{ github.event.pull_request.html_url }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
