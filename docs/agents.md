@@ -1,0 +1,28 @@
+# Agents
+
+Dark Souls Bench evaluates any system that implements the `Agent` protocol. All agents receive the same observations, use the same action space and are scored identically.
+
+## Built-in agents
+
+| Name | Description | Requirements |
+|---|---|---|
+| `claude` | Claude via the Anthropic API. Defaults to `claude-opus-5-5`; configurable with `--model` and `--effort`. | `uv sync --extra claude`; `ant auth login` or `ANTHROPIC_API_KEY`. |
+| `openrouter` | Any vision-capable, tool-calling model on [OpenRouter](https://openrouter.ai). Pass its id with `--model` (required, e.g. `vendor/model`). Cost comes from OpenRouter's usage report. | No extra install; `OPENROUTER_API_KEY`. |
+| `scripted` | Hand-written baseline (lock on, close in, attack twice, roll away, heal when low). | None. |
+| `random` | Uniformly random actions. | None. |
+
+## Effort and latency
+
+* The game runs in real time and does not pause while the model thinks. Higher effort levels think longer, which costs reaction time in a fight.
+* Pass `--effort low|medium|high|xhigh|max` to control reasoning effort. On OpenRouter, `--effort` is sent as `reasoning.effort` (`xhigh` and `max` map to `high`).
+* Pass `--frames N` to set how many screenshots are sent per request (default `2`).
+* On Claude, server-side refusal fallbacks are enabled unless `--no-fallbacks` is passed. Models without server-side fallback support (such as `claude-haiku-5-5`) skip that parameter automatically.
+* The OpenRouter agent sends `tool_choice: "required"`. Some models have no provider that supports it and return HTTP 404; pick a model whose providers support required tool calls.
+
+## Writing a custom agent
+
+1. Implement the `Agent` protocol in [`src/dsbench/agents/base.py`](../src/dsbench/agents/base.py).
+2. Register the agent in `make_agent` in [`src/dsbench/agents/__init__.py`](../src/dsbench/agents/__init__.py).
+3. Add its name to `AGENTS` in [`src/dsbench/cli.py`](../src/dsbench/cli.py).
+
+For the observation format and available actions, see [`methodology.md`](methodology.md).

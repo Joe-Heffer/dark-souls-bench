@@ -1,0 +1,84 @@
+# CLI reference
+
+The command-line tool is `dsbench`, run via `uv run dsbench <command>`. Pass `-v` / `--verbose` before the subcommand for debug logging.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `dsbench run` | Run an agent through the boss gauntlet. |
+| `dsbench campaign` | Play from New Game for a time budget. |
+| `dsbench report` | Build a Markdown leaderboard from a results directory. |
+| `dsbench calibrate` | Check screen regions against the running game. |
+
+## `dsbench run`
+
+Runs an agent against the boss scenarios defined in `scenarios/gauntlet.yaml`.
+
+```bash
+uv run dsbench run --agent scripted
+uv run dsbench run --agent claude --only asylum_demon --attempts 1
+uv run dsbench run --backend dsr --agent claude --effort low
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `--agent` | *(required)* | `random`, `scripted`, `claude` or `openrouter`. |
+| `--backend` | `mock` | `mock` (simulator) or `dsr` (real game). |
+| `--scenarios` | `scenarios/gauntlet.yaml` | Path to scenarios YAML. |
+| `--only ID ...` | all | Run only the listed scenario ids. |
+| `--attempts N` | `3` | Attempts per boss (`k` in pass@k). |
+| `--max-steps N` | `2000` | Maximum steps per attempt. |
+| `--out DIR` | `results` | Directory for run outputs. |
+| `--seed N` | `0` | Random seed (used by simulator and random agent). |
+| `--no-hud` | off | Vision-only track: hide HUD numbers from the agent. |
+| `--save-frames` | off | Save every screenshot into the results folder. |
+| `--no-simulated-latency` | off | Simulator only: freeze the simulation while the agent thinks. |
+| `--model ID` | agent default | Model id for model-backed agents (required for `openrouter`, e.g. `vendor/model`). |
+| `--effort LEVEL` | unset | `low`, `medium`, `high`, `xhigh` or `max`. |
+| `--frames N` | `2` | Screenshots sent per request for model agents. |
+| `--no-fallbacks` | off | Disable refusal fallbacks. |
+| `--dsr-config PATH` | built-in | YAML overriding `src/dsbench/backends/dsr/config.yaml`. |
+
+## `dsbench campaign`
+
+Plays from a brand-new character for a time budget. Dying returns the character to the last bonfire and does not end the run.
+
+```bash
+uv run dsbench campaign --agent scripted --budget 30m
+uv run dsbench campaign --backend dsr --agent claude --model claude-haiku-5-5 --budget 2h --max-cost 20
+```
+
+Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--no-fallbacks` and `--dsr-config` options as `dsbench run`, plus:
+
+| Option | Default | Effect |
+|---|---|---|
+| `--budget DURATION` | `2h` | Time budget (`90`, `90s`, `10m`, `2h`, `1h30m`). |
+| `--max-cost USD` | unset | Stop once estimated API spend reaches this amount. |
+
+## `dsbench report`
+
+Generates a Markdown report and leaderboard from a results folder.
+
+```bash
+uv run dsbench report results -o results/REPORT.md
+```
+
+| Argument / option | Default | Effect |
+|---|---|---|
+| `results` | `results` | Results directory to summarise. |
+| `-o`, `--output PATH` | stdout | Write the report to a file instead of printing it. |
+
+## `dsbench calibrate`
+
+Captures the game window, writes `screen.png` and `regions.png` (showing the configured HUD and banner boxes), and prints live pixel readings (plus memory values if `state_source: memory` is configured).
+
+```bash
+uv run dsbench calibrate --seconds 30
+```
+
+| Option | Default | Effect |
+|---|---|---|
+| `--dsr-config PATH` | built-in | YAML overriding `src/dsbench/backends/dsr/config.yaml`. |
+| `--out DIR` | `calibration` | Output directory for `screen.png` and `regions.png`. |
+| `--seconds N` | `30` | Duration to print live readings. |

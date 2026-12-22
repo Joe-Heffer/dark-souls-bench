@@ -1,0 +1,56 @@
+# Architecture and development
+
+## Repository layout
+
+```text
+src/dsbench/
+  runner.py          gauntlet and campaign execution loops
+  scoring.py         per-attempt, per-boss and gauntlet metrics
+  results.py         run recording (JSONL, metadata, optional frames)
+  report.py          Markdown leaderboard generation
+  scenarios.py       YAML scenario loader
+  types.py           observations, actions and parsing
+  cli.py             command-line entry point (`dsbench`)
+  agents/
+    base.py          Agent protocol
+    claude.py        Anthropic Messages API agent
+    openrouter.py    OpenRouter agent
+    scripted.py      hand-written baseline agent
+    random_agent.py  uniformly random agent
+  backends/
+    base.py          GameBackend protocol
+    mock.py          gauntlet simulator
+    mock_campaign.py campaign simulator
+    dsr/             real-game backend (capture, gamepad, pixels, saves, memory, linux)
+scenarios/
+  gauntlet.yaml      the ten boss scenarios
+saves/               checkpoint saves (not committed; see saves/README.md)
+docs/                documentation
+tests/               pytest test suite
+```
+
+## How it works
+
+1. The CLI (`cli.py`) loads scenarios (for gauntlet mode), constructs an `Agent` and a backend (`mock` or `dsr`), and creates a `RunRecorder`.
+2. The runner (`runner.py`) steps through observations and actions in real time:
+   * On each step, the backend returns an observation (screenshot, optional HUD numbers and recent history).
+   * The agent returns 1 to 4 high-level actions.
+   * The backend executes those actions on the simulator or virtual gamepad.
+3. `scoring.py` aggregates attempt outcomes into pass@1, bosses beaten and the 0–100 score. `report.py` turns saved runs into a Markdown report.
+
+See [`methodology.md`](methodology.md) for the exact episode flow, action set, scoring rules and campaign mode rules.
+
+## Development
+
+```bash
+make install   # install dependencies (uv sync --extra claude) and pre-commit hooks
+make check     # ruff lint/format check, strict mypy, pytest with coverage
+```
+
+See [`CONTRIBUTING.md`](../CONTRIBUTING.md) for the full list of `make` targets, conventions and release steps, and [`CHANGELOG.md`](../CHANGELOG.md) for release history.
+
+## Status
+
+The harness, scoring, agents and simulator are tested. The real-game backend is written against the game's default controls and HUD layout, and Linux (Proton/Hyprland) has had initial shakedown runs, but the Windows install checklist, screen regions, menu timings and checkpoint saves still need confirming before publishing comparable benchmark results. See the checklist in [`setup-windows.md`](setup-windows.md) and the notes in [`setup-linux.md`](setup-linux.md).
+
+Dark Souls is a trademark of Bandai Namco Entertainment. This project is unaffiliated and ships no game files.
