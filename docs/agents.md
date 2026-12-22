@@ -7,7 +7,7 @@ Dark Souls Bench evaluates any system that implements the `Agent` protocol. All 
 | Name | Description | Requirements |
 |---|---|---|
 | `claude` | Claude via the Anthropic API. Defaults to `claude-opus-5-5`; configurable with `--model` and `--effort`. | `uv sync --extra claude`; `ant auth login` or `ANTHROPIC_API_KEY`. |
-| `openrouter` | Any vision-capable, tool-calling model on [OpenRouter](https://openrouter.ai). Pass its id with `--model` (required, e.g. `vendor/model`). Cost comes from OpenRouter's usage report. | No extra install; `OPENROUTER_API_KEY`. |
+| `openrouter` | Any vision-capable, tool-calling model on [OpenRouter](https://openrouter.ai). Pass its id with `--model` (required, e.g. `anthropic/claude-sonnet-5.6`; ids are listed at <https://openrouter.ai/models>). The key and model are checked before the run starts. Cost comes from OpenRouter's usage report. | No extra install; `OPENROUTER_API_KEY`. |
 | `scripted` | Hand-written baseline (lock on, close in, attack twice, roll away, heal when low). | None. |
 | `random` | Uniformly random actions. | None. |
 
