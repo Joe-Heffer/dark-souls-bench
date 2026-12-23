@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from typing import Protocol
+from typing import Any, Protocol
 
 from ..scenarios import Scenario
-from ..types import Action, ActReport, Frame, GameState
+from ..types import Action, ActReport, Frame, GameEvent, GameState
 
 MOTION_SPACING_S = 0.2  # aimed-for time between motion frames
 MIN_SPACING_S = 0.15
@@ -65,6 +65,15 @@ class GameBackend(Protocol):
     def now(self) -> float:
         """Seconds on the backend's clock (game time for the simulator)."""
 
+    def drain_events(self) -> list[GameEvent]:
+        """Return and forget what has happened since the last call, for the logs.
+
+        Collecting events must not slow the game or change what the agent sees.
+        """
+
+    def describe(self) -> dict[str, Any]:
+        """Settings recorded with results. No personal paths."""
+
     def close(self) -> None:
         """Release resources and restore anything the backend changed."""
 
@@ -100,6 +109,15 @@ class CampaignBackend(Protocol):
 
     def now(self) -> float:
         """Seconds on the backend's clock."""
+
+    def drain_events(self) -> list[GameEvent]:
+        """Return and forget what has happened since the last call, for the logs.
+
+        Collecting events must not slow the game or change what the agent sees.
+        """
+
+    def describe(self) -> dict[str, Any]:
+        """Settings recorded with results. No personal paths."""
 
     def close(self) -> None:
         """Release resources and restore anything the backend changed."""

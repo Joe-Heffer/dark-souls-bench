@@ -13,6 +13,7 @@ import io
 import random
 from collections import deque
 from dataclasses import dataclass
+from typing import Any
 
 from ..scenarios import MockParams, Scenario
 from ..types import (
@@ -23,6 +24,7 @@ from ..types import (
     ActReport,
     Direction,
     Frame,
+    GameEvent,
     GameState,
 )
 from .base import pick_motion
@@ -84,6 +86,7 @@ class MockBackend:
         self.render_frames = render_frames
         self.scenario: Scenario | None = None
         self.t = 0.0
+        self._events: list[GameEvent] = []
 
     # -- GameBackend -----------------------------------------------------------------
 
@@ -108,6 +111,7 @@ class MockBackend:
         self._hits_on_player = 0
         self._hp_ref: float | None = None  # highest HP since `act` began
         self._snapshots: deque[_Snapshot] = deque(maxlen=SNAPSHOTS)
+        self._events = []
 
     def read_state(self) -> GameState:
         p = self._params
@@ -142,11 +146,25 @@ class MockBackend:
         self._hp_ref = self.hp
         performed = 0
         try:
-            for action in actions:
+            for i, action in enumerate(actions):
                 if self._stopped:
                     break
                 performed += 1
+                started = self.t
                 self._do(action)
+                self._log(
+                    "action",
+                    started,
+                    index=i,
+                    **action.to_dict(),
+                    took_s=round(self.t - started, 3),
+                    player_hp=max(self.hp, 0.0),
+                    player_stamina=round(self.stamina, 1),
+                    boss_hp=max(self.boss.hp, 0.0),
+                    distance=round(self.dist, 2),
+                    locked_on=self.locked_on,
+                    boss_phase=self.boss.phase,
+                )
             return ActReport(performed, self._stopped)
         finally:
             self._hp_ref = None
@@ -156,6 +174,13 @@ class MockBackend:
 
     def now(self) -> float:
         return self.t
+
+    def drain_events(self) -> list[GameEvent]:
+        events, self._events = self._events, []
+        return events
+
+    def describe(self) -> dict[str, Any]:
+        return {"seed": self.seed, "tick_s": TICK}
 
     def close(self) -> None:
         pass
@@ -195,6 +220,14 @@ class MockBackend:
             self.boss.phase,
         )
 
+    def _log(self, kind: str, t: float, **data: Any) -> None:
+        self._events.append(GameEvent(kind, t, data))
+
+    def _log_boss_attack(self, outcome: str, damage: float = 0.0) -> None:
+        self._log(
+            "boss_attack", self.t, outcome=outcome, damage=damage, distance=round(self.dist, 2)
+        )
+
     def _idle(self, seconds: float) -> None:
         for _ in range(round(seconds / TICK)):
             if self._stopped:
@@ -223,6 +256,7 @@ class MockBackend:
                 self.dist = max(target, self.dist - BOSS_SPEED * TICK)
             if b.timer <= 0:
                 b.phase, b.timer = "windup", p.windup_s
+                self._log("boss_windup", self.t, distance=round(self.dist, 2))
             return
         # windup: the strike lands when the timer runs out
         if b.timer > 0:
@@ -230,14 +264,19 @@ class MockBackend:
         if self.dist <= p.boss_reach and self._parrying and self._parry_open:
             b.phase, b.timer = "stunned", STUN_S
             self._riposte_ready = True
+            self._log_boss_attack("parried")
             return
         if self.dist <= p.boss_reach and not self._invulnerable:
             if self._blocking and self.stamina >= BLOCK_STAMINA_PER_HIT:
                 self.stamina -= BLOCK_STAMINA_PER_HIT
                 self.hp -= p.boss_damage * BLOCK_DAMAGE
+                self._log_boss_attack("blocked", p.boss_damage * BLOCK_DAMAGE)
             else:
                 self.hp -= p.boss_damage
                 self._hits_on_player += 1
+                self._log_boss_attack("hit", p.boss_damage)
+        else:
+            self._log_boss_attack("dodged" if self.dist <= p.boss_reach else "out_of_range")
         b.phase, b.timer = "idle", self.rng.uniform(*p.gap_s)
 
     def _spend(self, cost: float) -> bool:
@@ -277,6 +316,7 @@ class MockBackend:
             self._blocking = False
         elif a.type is ActionType.ROLL:
             if not self._spend(ROLL_STAMINA):
+                self._log("no_stamina", self.t, type=a.type.value)
                 self._idle(ROLL_TIME)
                 return
             d = a.direction
@@ -294,6 +334,7 @@ class MockBackend:
         elif a.type in (ActionType.LIGHT_ATTACK, ActionType.HEAVY_ATTACK):
             startup, total, cost, dmg = LIGHT if a.type is ActionType.LIGHT_ATTACK else HEAVY
             if not self._spend(cost):
+                self._log("no_stamina", self.t, type=a.type.value)
                 self._idle(total)
                 return
             elapsed, hit = 0.0, False
@@ -302,12 +343,23 @@ class MockBackend:
                 elapsed += TICK
                 if not hit and elapsed >= startup:
                     hit = True
+                    mult, riposte = 0.0, False
                     if self.dist <= PLAYER_REACH:
                         mult = 1.0 if self.locked_on else 0.3
                         if self._riposte_ready and self.boss.phase == "stunned":
                             mult *= RIPOSTE_MULT
                             self._riposte_ready = False
+                            riposte = True
                         self.boss.hp -= dmg * mult
+                    self._log(
+                        "player_attack",
+                        self.t,
+                        type=a.type.value,
+                        outcome="hit" if mult else "out_of_range",
+                        damage=dmg * mult,
+                        riposte=riposte,
+                        distance=round(self.dist, 2),
+                    )
         elif a.type is ActionType.PARRY:
             self._parrying = True
             elapsed = 0.0
@@ -327,7 +379,9 @@ class MockBackend:
                 elapsed += TICK
                 if not healed and elapsed >= ESTUS_HEAL_AT:
                     healed = True
+                    before = self.hp
                     self.hp = min(PLAYER_HP, self.hp + PLAYER_HP * ESTUS_HEAL)
+                    self._log("heal", self.t, amount=self.hp - before)
 
     # -- rendering -------------------------------------------------------------------
 

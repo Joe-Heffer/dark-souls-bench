@@ -76,7 +76,7 @@ Bosses are scored independently from their own checkpoints, so one hard boss doe
 
 * Use the committed `scenarios/gauntlet.yaml` and the standard checkpoint saves (see `saves/README.md`).
 * At least 10 attempts per boss where the budget allows, and never fewer than 3. State k. With 3 attempts, one win gives an interval of 6% to 79% for that boss.
-* Report the model, effort level, `--frames`, `--decision-timeout`, and whether `--no-hud` was used. HUD and no-HUD runs are separate tracks.
+* Report the model, effort level, `--frames`, `--decision-timeout`, and whether `--no-hud` or `--thinking-summaries` was used. HUD and no-HUD runs are separate tracks.
 * The real-time track does not slow or pause the game. Any run that does must be reported separately.
 * Game offline, default controls, default HUD, 16:9 resolution, the brightness setting used in calibration.
 * Simulator (`--backend mock`) scores are for development only and are not benchmark results.

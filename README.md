@@ -30,6 +30,7 @@ uv run dsbench report results -o results/REPORT.md
 | [`docs/agents.md`](docs/agents.md) | Built-in agents (`claude`, `openrouter`, `scripted`, `random`) and custom agents |
 | [`docs/cli.md`](docs/cli.md) | Commands and options for `run`, `campaign`, `report` and `calibrate` |
 | [`docs/methodology.md`](docs/methodology.md) | Episode flow, observations, actions, scoring and campaign rules |
+| [`docs/data.md`](docs/data.md) | What each run records, field by field, and how to load it for dashboards |
 | [`docs/setup-windows.md`](docs/setup-windows.md) | Running on the real game on Windows |
 | [`docs/setup-linux.md`](docs/setup-linux.md) | Running on the real game on Linux (Proton and Hyprland) |
 | [`docs/architecture.md`](docs/architecture.md) | Repository layout, development commands and project status |

@@ -27,5 +27,6 @@ Dark Souls Bench evaluates any system that implements the `Agent` protocol. All 
 3. Add its name to `AGENTS` in [`src/dsbench/cli.py`](../src/dsbench/cli.py).
 
 Two optional attributes: `frames_in_context` (default 1) is how many screenshots per step the agent wants, passed in `Observation.motion_frames` and `frame_jpeg`; `tracks_cost = False` tells the harness that the agent cannot report its spending, so `--max-cost` is refused. Raise `TimeoutError` from `act` to record a timeout.
+An agent can set `trace` on its `AgentDecision` to record what it was asked and answered; see [`data.md`](data.md).
 
 For the observation format and available actions, see [`methodology.md`](methodology.md).

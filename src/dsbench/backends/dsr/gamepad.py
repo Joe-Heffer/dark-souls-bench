@@ -171,17 +171,31 @@ class GamepadController:
             raise ValueError(t)
 
     def perform_all(
-        self, actions: list[Action], watch: Callable[[], str | None] | None = None
+        self,
+        actions: list[Action],
+        on_done: Callable[[int, Action, float, float], None] | None = None,
+        watch: Callable[[], str | None] | None = None,
     ) -> ActReport:
-        """Perform the actions, stopping early if `watch` returns a reason to."""
+        """Perform the actions, stopping early if `watch` returns a reason to.
+
+        `on_done` gets the index, start and end time of each action that was
+        started, including one that was cut short.
+        """
         performed = 0
         self._watch = watch
         try:
-            for a in actions:
+            for i, a in enumerate(actions):
                 performed += 1
-                self.perform(a)
-        except Interrupted as exc:
-            return ActReport(performed, str(exc))
+                started = time.monotonic()
+                reason = None
+                try:
+                    self.perform(a)
+                except Interrupted as exc:
+                    reason = str(exc)
+                if on_done:
+                    on_done(i, a, started, time.monotonic())
+                if reason:
+                    return ActReport(performed, reason)
         finally:
             self._watch = None
             self.pad.reset()

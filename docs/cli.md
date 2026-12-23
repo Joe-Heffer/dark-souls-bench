@@ -39,7 +39,10 @@ uv run dsbench run --backend dsr --agent claude --effort low
 | `--frames N` | `2` | Screenshots sent per request for model agents: the current one, and others about 0.2 s apart before it. |
 | `--decision-timeout DURATION` | `10s` | Give up on a model reply after this long and wait instead. |
 | `--no-fallbacks` | off | Disable refusal fallbacks. |
+| `--thinking-summaries` | off | `claude` only: record summaries of the model's thinking in `traces/`. May add latency. |
 | `--dsr-config PATH` | built-in | YAML overriding `src/dsbench/backends/dsr/config.yaml`. |
+
+See [`data.md`](data.md) for what a run records.
 
 ## `dsbench campaign`
 
@@ -50,7 +53,7 @@ uv run dsbench campaign --agent scripted --budget 30m
 uv run dsbench campaign --backend dsr --agent claude --model claude-haiku-5-5 --budget 2h --max-cost 20
 ```
 
-Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--decision-timeout`, `--no-fallbacks` and `--dsr-config` options as `dsbench run`, plus:
+Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--decision-timeout`, `--no-fallbacks`, `--thinking-summaries` and `--dsr-config` options as `dsbench run`, plus:
 
 | Option | Default | Effect |
 |---|---|---|

@@ -26,6 +26,7 @@ def make_agent(name: str, **kwargs: Any) -> Agent:
             frames_in_context=kwargs.get("frames_in_context", 2),
             use_fallbacks=kwargs.get("use_fallbacks", True),
             decision_timeout_s=timeout_s,
+            thinking_summaries=kwargs.get("thinking_summaries", False),
         )
     if name == "openrouter":
         from .openrouter import OpenRouterAgent
