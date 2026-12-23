@@ -165,6 +165,15 @@ def is_campaign(meta: dict[str, Any]) -> bool:
     return meta.get("mode") == "campaign"
 
 
+def run_status(meta: dict[str, Any], run_dir: str | Path) -> str:
+    """How a run ended, or "running". Older runs did not record a status: they
+    count as finished if they got as far as writing a summary."""
+    status = meta.get("status")
+    if status:
+        return str(status)
+    return "finished" if (Path(run_dir) / "summary.json").exists() else "unfinished"
+
+
 def load_campaign(run_dir: str | Path) -> CampaignResult | None:
     """The result of a finished campaign run, or None if it did not finish."""
     summary = Path(run_dir) / "summary.json"

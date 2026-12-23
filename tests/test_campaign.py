@@ -168,9 +168,11 @@ def test_recorder_keeps_event_frames_and_report(tmp_path: Path):
     assert "### Boss kills" in report
 
 
-def test_unfinished_campaign_is_left_out_of_the_report(tmp_path: Path):
+def test_unfinished_campaign_is_listed_but_not_ranked(tmp_path: Path):
     RunRecorder(tmp_path, "run1", {"mode": "campaign", "backend": "dsr"})
-    assert "Campaign" not in build_report(tmp_path)
+    report = build_report(tmp_path)
+    assert "## Campaign" not in report
+    assert "| ? | dsr | campaign | running | – | – | `run1` |" in report
     assert load_campaign(tmp_path / "run1") is None
     assert load_events(tmp_path / "run1") == []
 

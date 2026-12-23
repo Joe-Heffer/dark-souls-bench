@@ -27,6 +27,8 @@ All notable changes are recorded here. The format follows
 * Wider ruff rule set (`SIM`, `RUF`, `PT`, `C4`, `PTH`).
 
 ### Fixed
+* `dsbench report` no longer scores and ranks unfinished runs, which counted bosses they had not reached as zero. They are listed separately with their status and progress.
+* `dsbench report` ranks simulator and real-game runs in separate tables.
 * Real game: the agent no longer gets screenshots of the desktop when another window or workspace is in front. Linux captures the game window itself (`grim` 1.5+); otherwise the screen is only captured while the game has focus.
 * Real game: the harness takes focus back before acting if the game has lost it (`refocus_after_s`, `focus_timeout_s`).
 * Real game: the game is focused before quitting to the title at the end of a run, and restored save backups are kept, so stopping with Ctrl+C no longer risks losing the player's save.

@@ -76,3 +76,49 @@ def test_recorder_and_report(tmp_path, easy):
     assert summary["bosses_total"] == 1
     report = build_report(tmp_path)
     assert "| 1 | scripted | mock |" in report
+
+
+def _record(root, run_id, backend, results, *, finish=True):
+    meta = {
+        "agent": {"agent": run_id},
+        "backend": backend,
+        "scenarios": ["a", "b"],
+        "attempts_per_boss": 1,
+    }
+    rec = RunRecorder(root, run_id, meta)
+    for r in results:
+        rec.record_attempt(r)
+    if finish:
+        rec.finish(results)
+    return rec
+
+
+def test_report_does_not_rank_unfinished_runs(tmp_path):
+    _record(tmp_path, "whole", "dsr", [_attempt("a", "won", 1.0), _attempt("b", "died", 0.5)])
+    _record(tmp_path, "partial", "dsr", [_attempt("a", "won", 1.0)], finish=False)
+    _record(tmp_path, "stopped", "dsr", [], finish=False).close("interrupted")
+    ranked, unfinished = build_report(tmp_path).split("## Unfinished runs")
+    assert "whole" in ranked
+    assert "partial" not in ranked
+    assert "| partial | dsr | gauntlet | running | 1/2 | 1 | `partial` |" in unfinished
+    assert "| stopped | dsr | gauntlet | interrupted | 0/2 | 0 | `stopped` |" in unfinished
+
+
+def test_report_ranks_the_simulator_separately(tmp_path):
+    _record(tmp_path, "sim", "mock", [_attempt("a", "won", 1.0), _attempt("b", "won", 1.0)])
+    _record(tmp_path, "game", "dsr", [_attempt("a", "died", 0.2), _attempt("b", "died", 0.1)])
+    real, simulated = build_report(tmp_path).split("## Boss gauntlet · simulator")
+    assert "| 1 | game | dsr |" in real
+    assert "| 1 | sim | mock |" in simulated
+    assert "game" not in simulated
+
+
+def test_report_still_ranks_runs_from_before_status_was_recorded(tmp_path):
+    rec = _record(tmp_path, "old", "dsr", [_attempt("a", "won", 1.0)])
+    path = rec.dir / "run.json"
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    del meta["status"]
+    path.write_text(json.dumps(meta), encoding="utf-8")
+    assert "| 1 | old | dsr |" in build_report(tmp_path)
+    (rec.dir / "summary.json").unlink()
+    assert "| old | dsr | gauntlet | unfinished |" in build_report(tmp_path)

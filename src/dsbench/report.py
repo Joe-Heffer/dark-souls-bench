@@ -5,11 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from .results import find_runs, is_campaign, load_campaign, load_events, load_run
+from .results import find_runs, is_campaign, load_campaign, load_events, load_run, run_status
 from .scoring import score_gauntlet
+from .types import AttemptResult
+
+Run = tuple[dict[str, Any], list[AttemptResult], Path]
 
 
-def _label(meta: dict[str, Any]) -> str:
+def agent_label(meta: dict[str, Any]) -> str:
     agent = meta.get("agent", {})
     label = agent.get("agent", "?")
     if agent.get("model"):
@@ -19,19 +22,21 @@ def _label(meta: dict[str, Any]) -> str:
     return str(label)
 
 
-def _fmt_cost(v: float | None) -> str:
+def fmt_cost(v: float | None) -> str:
     return "–" if v is None else f"${v:,.2f}"
 
 
-def _fmt_time(seconds: float) -> str:
+def fmt_time(seconds: float) -> str:
     m, s = divmod(round(seconds), 60)
     h, m = divmod(m, 60)
     return f"{h}h{m:02d}m" if h else f"{m}m{s:02d}s"
 
 
-def _campaign_section(runs: list[tuple[dict[str, Any], Path]]) -> list[str]:
+def _campaign_section(runs: list[Run], suffix: str) -> list[str]:
     rows = []
-    for meta, path in runs:
+    for meta, _, path in runs:
+        if not is_campaign(meta):
+            continue
         result = load_campaign(path)
         if result is not None:
             rows.append((meta, result, path))
@@ -40,7 +45,7 @@ def _campaign_section(runs: list[tuple[dict[str, Any], Path]]) -> list[str]:
     # More bosses first; among equals, whoever got there sooner.
     rows.sort(key=lambda r: (-r[1].bosses_defeated, sum(r[1].boss_times_s)))
     out = [
-        "## Campaign (New Game)",
+        f"## Campaign (New Game){suffix}",
         "",
         "Scored separately from the gauntlet: bosses defeated from a new character "
         "within the time budget.",
@@ -51,47 +56,36 @@ def _campaign_section(runs: list[tuple[dict[str, Any], Path]]) -> list[str]:
     ]
     for i, (meta, r, path) in enumerate(rows, 1):
         out.append(
-            f"| {i} | {_label(meta)} | {meta.get('backend', '?')} | {r.bosses_defeated} "
-            f"| {r.deaths} | {_fmt_time(r.duration_s)} "
-            f"| {_fmt_time(float(meta.get('budget_s', 0)))} | {r.outcome} "
-            f"| {r.latency_p50_s:.2f}s | {r.invalid_steps} | {_fmt_cost(r.cost_usd)} "
+            f"| {i} | {agent_label(meta)} | {meta.get('backend', '?')} | {r.bosses_defeated} "
+            f"| {r.deaths} | {fmt_time(r.duration_s)} "
+            f"| {fmt_time(float(meta.get('budget_s', 0)))} | {r.outcome} "
+            f"| {r.latency_p50_s:.2f}s | {r.invalid_steps} | {fmt_cost(r.cost_usd)} "
             f"| `{path.name}` |"
         )
     for meta, _, path in rows:
         kills = [e for e in load_events(path) if e.kind == "boss_defeated"]
         if not kills:
             continue
-        out += ["", f"### Boss kills · {_label(meta)} · `{path.name}`", ""]
+        out += ["", f"### Boss kills · {agent_label(meta)} · `{path.name}`", ""]
         out += ["| # | Time | Step | Frame |", "|---:|---:|---:|---|"]
         for e in kills:
             frame = f"`{e.frame}`" if e.frame else "–"
-            out.append(f"| {e.count} | {_fmt_time(e.elapsed_s)} | {e.step} | {frame} |")
+            out.append(f"| {e.count} | {fmt_time(e.elapsed_s)} | {e.step} | {frame} |")
     out.append("")
     return out
 
 
-def build_report(root: str | Path) -> str:
-    runs = [(*load_run(p), p) for p in find_runs(root)]
-    if not runs:
-        return "No runs found.\n"
-    campaign = _campaign_section([(m, p) for m, _, p in runs if is_campaign(m)])
+def _gauntlet_section(runs: list[Run], suffix: str) -> list[str]:
     rows = []
     for meta, attempts, path in runs:
         if not attempts or is_campaign(meta):
             continue
         score = score_gauntlet(attempts, order=meta.get("scenarios"))
         rows.append((meta, score, path))
-    rows.sort(key=lambda r: (-r[1].bosses_beaten, -r[1].score))
-
-    out = ["# Dark Souls Bench results", ""]
-    if any(m.get("backend") == "mock" for m, _, _ in runs):
-        out += [
-            "Runs on the `mock` backend are simulator results, not benchmark results.",
-            "",
-        ]
     if not rows:
-        return "\n".join(out + campaign)
-    out += ["## Boss gauntlet", ""]
+        return []
+    rows.sort(key=lambda r: (-r[1].bosses_beaten, -r[1].score))
+    out = [f"## Boss gauntlet{suffix}", ""]
     out.append(
         "| Rank | Agent | Backend | Bosses beaten | Score | pass@1 | Mean damage | Deaths "
         "| p50 latency | Invalid steps | Cost | Run |"
@@ -99,15 +93,15 @@ def build_report(root: str | Path) -> str:
     out.append("|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|")
     for i, (meta, s, path) in enumerate(rows, 1):
         out.append(
-            f"| {i} | {_label(meta)} | {meta.get('backend', '?')} "
+            f"| {i} | {agent_label(meta)} | {meta.get('backend', '?')} "
             f"| {s.bosses_beaten}/{s.bosses_total} | {s.score:.1f} | {s.pass_at_1:.0%} "
             f"| {s.mean_damage:.0%} | {s.deaths} | {s.latency_p50_s:.2f}s | {s.invalid_steps} "
-            f"| {_fmt_cost(s.total_cost_usd)} | `{path.name}` |"
+            f"| {fmt_cost(s.total_cost_usd)} | `{path.name}` |"
         )
 
-    out += ["", "## Per boss", ""]
+    out += ["", f"## Per boss{suffix}", ""]
     for meta, s, path in rows:
-        out += [f"### {_label(meta)} · `{path.name}`", ""]
+        out += [f"### {agent_label(meta)} · `{path.name}`", ""]
         out.append("| Boss | Beaten | Wins | Best damage | Mean damage | Fastest win |")
         out.append("|---|:---:|---:|---:|---:|---:|")
         for b in s.bosses:
@@ -117,4 +111,52 @@ def build_report(root: str | Path) -> str:
                 f"| {b.best_damage:.0%} | {b.mean_damage:.0%} | {fastest} |"
             )
         out.append("")
-    return "\n".join(out + campaign)
+    return out
+
+
+def _unfinished_section(runs: list[Run]) -> list[str]:
+    if not runs:
+        return []
+    out = [
+        "## Unfinished runs",
+        "",
+        "Still running, or stopped early. They are not scored or ranked, because bosses "
+        "they did not reach would count as zero.",
+        "",
+        "| Agent | Backend | Track | Status | Attempts recorded | Wins | Run |",
+        "|---|---|---|---|---:|---:|---|",
+    ]
+    for meta, attempts, path in runs:
+        track, done, wins = "campaign", "–", "–"
+        if not is_campaign(meta):
+            planned = len(meta.get("scenarios", [])) * int(meta.get("attempts_per_boss", 0))
+            track = "gauntlet"
+            done = f"{len(attempts)}/{planned}" if planned else str(len(attempts))
+            wins = str(sum(a.won for a in attempts))
+        out.append(
+            f"| {agent_label(meta)} | {meta.get('backend', '?')} | {track} "
+            f"| {run_status(meta, path)} | {done} | {wins} | `{path.name}` |"
+        )
+    out.append("")
+    return out
+
+
+def build_report(root: str | Path) -> str:
+    runs: list[Run] = [(*load_run(p), p) for p in find_runs(root)]
+    if not runs:
+        return "No runs found.\n"
+    finished = [r for r in runs if run_status(r[0], r[2]) == "finished"]
+    # The simulator and the real game are never ranked against each other.
+    real = [r for r in finished if r[0].get("backend") != "mock"]
+    simulated = [r for r in finished if r[0].get("backend") == "mock"]
+
+    out = ["# Dark Souls Bench results", ""]
+    if any(m.get("backend") == "mock" for m, _, _ in runs):
+        out += [
+            "Runs on the `mock` backend are simulator results, not benchmark results.",
+            "",
+        ]
+    for group, suffix in ((real, ""), (simulated, " · simulator")):
+        out += _gauntlet_section(group, suffix) + _campaign_section(group, suffix)
+    out += _unfinished_section([r for r in runs if run_status(r[0], r[2]) != "finished"])
+    return "\n".join(out)

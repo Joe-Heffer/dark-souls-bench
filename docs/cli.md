@@ -61,7 +61,7 @@ Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--o
 
 ## `dsbench report`
 
-Generates a Markdown report and leaderboard from a results folder.
+Generates a Markdown report and leaderboard from a results folder. Real-game and simulator runs are ranked in separate tables. Unfinished runs are listed at the end with their progress, and are not scored.
 
 ```bash
 uv run dsbench report results -o results/REPORT.md
