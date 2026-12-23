@@ -1,12 +1,19 @@
 import json
 
+import pytest
+
 from dsbench.agents import make_agent
 from dsbench.backends.mock import MockBackend
 from dsbench.report import build_report
 from dsbench.results import RunRecorder, load_run
 from dsbench.runner import run_attempt, run_gauntlet
-from dsbench.scoring import score_gauntlet
-from dsbench.types import AttemptResult
+from dsbench.scoring import (
+    bootstrap_interval,
+    pass_rate_interval,
+    score_gauntlet,
+    wilson_interval,
+)
+from dsbench.types import Action, AgentDecision, AttemptResult
 
 
 def _attempt(sid, outcome, dmg, n=1):
@@ -76,3 +83,66 @@ def test_recorder_and_report(tmp_path, easy):
     assert summary["bosses_total"] == 1
     report = build_report(tmp_path)
     assert "| 1 | scripted | mock |" in report
+
+
+def test_harness_errors_are_reported_but_not_scored():
+    s = score_gauntlet([_attempt("a", "won", 1.0, 1), _attempt("a", "error", 0.0, 2)])
+    assert s.pass_at_1 == 1.0
+    assert s.mean_damage == 1.0
+    assert (s.attempts, s.errors) == (1, 1)
+
+    only_errors = score_gauntlet([_attempt("a", "error", 0.4)])
+    assert only_errors.bosses_beaten == 0
+    assert only_errors.score == 0
+    assert only_errors.pass_at_1_ci is None
+
+
+def test_wilson_interval():
+    assert wilson_interval(1 / 3, 3) == pytest.approx((0.061, 0.792), abs=0.001)
+    low, high = wilson_interval(0.0, 3)
+    assert low == 0.0
+    assert high == pytest.approx(0.562, abs=0.001)
+    assert wilson_interval(0.0, 0) is None
+
+
+def test_pass_rate_interval_pools_equal_attempts():
+    assert pass_rate_interval([(1, 3), (2, 3)]) == wilson_interval(0.5, 6)
+    assert pass_rate_interval([(1, 3), (0, 0)]) is None
+
+
+def test_bootstrap_interval():
+    groups = [[0.1, 0.5, 0.9], [0.2, 0.2, 0.8]]
+    low, high = bootstrap_interval(groups)
+    assert low < 0.45 < high
+    assert bootstrap_interval(groups) == (low, high)
+    assert bootstrap_interval([[0.5]]) is None
+
+
+def test_history_and_steps_record_interruptions(tmp_path, easy):
+    class Greedy:
+        name = "greedy"
+        frames_in_context = 3
+
+        def __init__(self):
+            self.seen = []
+
+        def describe(self):
+            return {"agent": "greedy"}
+
+        def reset(self, scenario):
+            pass
+
+        def act(self, obs):
+            self.seen.append(obs)
+            return AgentDecision([Action.make("move", "forward", 1500)] * 4)
+
+    easy.mock.boss_damage = 100  # a quarter of the player's health
+    agent = Greedy()
+    rec = RunRecorder(tmp_path, "run1", {"scenarios": ["easy"]})
+    r = run_attempt(MockBackend(), agent, easy, 1, recorder=rec)
+    assert r.interrupted_steps > 0
+    assert "cut short: hit" in agent.seen[-1].history[-1]
+    assert agent.seen[0].motion_frames == []
+    assert [f.age_s for f in agent.seen[1].motion_frames] == pytest.approx([0.3, 0.15])
+    steps = (tmp_path / "run1" / "steps" / "easy_1.jsonl").read_text().splitlines()
+    assert any(json.loads(s)["interrupted"] == "hit" for s in steps)

@@ -8,7 +8,7 @@ An AI evaluation harness: can a model beat the bosses of *Dark Souls Remastered*
 
 Agents see the game screen (plus optional HUD numbers) and act through a virtual gamepad in real time—the game does not pause while the model thinks.
 
-* **Gauntlet:** ten bosses from [`scenarios/gauntlet.yaml`](scenarios/gauntlet.yaml), each from a checkpoint save at the fog gate. Headline metrics: **bosses beaten** (pass@k) and a **0–100 score** based on best HP removed.
+* **Gauntlet:** ten bosses from [`scenarios/gauntlet.yaml`](scenarios/gauntlet.yaml), each from a checkpoint save at the fog gate. Headline metric: **pass@1**, the share of attempts won, with a 95% interval. Mean HP removed, bosses beaten (pass@k) and a 0–100 score are also reported.
 * **Campaign:** a separate New Game track played for a time budget (default 2 hours), counting bosses defeated.
 
 ## Quick start (simulator)

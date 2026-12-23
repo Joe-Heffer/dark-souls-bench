@@ -140,6 +140,19 @@ class WindowCapture:
             img = self._grab_guarded() if self.guard_focus else self._grab_screen_area()
         return img.resize(self.size, PILImage.Resampling.BILINEAR)
 
+    def try_grab(self) -> Image | None:
+        """Like `grab`, but returns None at once instead of waiting for focus."""
+        from PIL import Image as PILImage
+
+        img: Image | None = self._linux.grab_window() if self._linux is not None else None
+        if img is None:
+            if self.guard_focus and not self.is_focused():
+                return None
+            img = self._grab_screen_area()
+            if self.guard_focus and not self.is_focused():
+                return None
+        return img.resize(self.size, PILImage.Resampling.BILINEAR)
+
     def to_jpeg(self, img: Image) -> bytes:
         buf = io.BytesIO()
         img.save(buf, format="JPEG", quality=self.quality)

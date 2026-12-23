@@ -15,7 +15,6 @@ from __future__ import annotations
 import base64
 import json
 import os
-from collections import deque
 from typing import Any
 
 from ..scenarios import Scenario
@@ -34,6 +33,7 @@ from ..types import (
     Observation,
     parse_actions,
 )
+from .base import DEFAULT_DECISION_TIMEOUT_S, DecisionTimeout, labelled_frames
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # Models with no server-side refusal fallback: the `fallbacks` parameter is not sent.
@@ -41,7 +41,9 @@ NO_SERVER_FALLBACK = {"claude-haiku-5-5"}
 
 # USD per million tokens: input, output, cache write (5 min), cache read.
 PRICES: dict[str, tuple[float, float, float, float]] = {
+    "claude-opus-5-6": (4.00, 20.00, 5.00, 0.20),
     "claude-opus-5-5": (4.00, 20.00, 5.00, 0.20),
+    "claude-sonnet-5-6": (2.00, 10.00, 2.50, 0.10),
     "claude-sonnet-5-5": (2.00, 10.00, 2.50, 0.10),
     "claude-haiku-5-5": (0.10, 0.50, 0.125, 0.01),
     "claude-fable-5-2": (8.00, 40.00, 10.00, 0.20),
@@ -52,10 +54,12 @@ You are playing Dark Souls Remastered through a virtual gamepad. Your task is to
 defeat the boss in front of you without dying. The game runs in real time and
 does not pause while you think: the boss keeps attacking, so decide quickly.
 
-Each turn you receive the latest screenshots (oldest first), possibly a HUD
-summary, and your recent actions with their results. Reply by calling the `act`
-tool once with 1 to {MAX_ACTIONS_PER_STEP} actions. They are performed in order,
-then you see the game again.
+Each turn you receive the current screenshot, often with one or more from a
+fraction of a second earlier (oldest first) so that you can see movement,
+possibly a HUD summary, and your recent actions with their results. Reply by
+calling the `act` tool once with 1 to {MAX_ACTIONS_PER_STEP} actions. They are
+performed in order, then you see the game again. If you take a big hit, the
+actions still to come are dropped so that you can react.
 
 Actions (directions are relative to the camera; when locked on, "forward" is
 towards the boss):
@@ -86,11 +90,13 @@ brand-new character. Your task is to progress through the game and defeat as
 many bosses as you can within the time budget. The game runs in real time and
 does not pause while you think, so decide quickly, especially near enemies.
 
-Each turn you receive the latest screenshots (oldest first), possibly a HUD
-summary, your recent actions with their results, and the notes you wrote last
-turn. Reply by calling the `act` tool once with 1 to {MAX_ACTIONS_PER_STEP}
-actions and your updated notes. The actions are performed in order, then you
-see the game again.
+Each turn you receive the current screenshot, often with one or more from a
+fraction of a second earlier (oldest first) so that you can see movement,
+possibly a HUD summary, your recent actions with their results, and the notes
+you wrote last turn. Reply by calling the `act` tool once with 1 to
+{MAX_ACTIONS_PER_STEP} actions and your updated notes. The actions are performed
+in order, then you see the game again. If you take a big hit, die or defeat a
+boss, the actions still to come are dropped so that you can react.
 
 Actions (directions are relative to the camera; when locked on, "forward" is
 towards the target):
@@ -217,12 +223,16 @@ class ClaudeAgent:
         frames_in_context: int = 2,
         max_tokens: int = 8000,
         use_fallbacks: bool = True,
+        decision_timeout_s: float = DEFAULT_DECISION_TIMEOUT_S,
         client: Any = None,
     ):
         self.model = model
         self.effort = effort
         self.frames_in_context = max(1, frames_in_context)
         self.max_tokens = max_tokens
+        self.decision_timeout_s = decision_timeout_s
+        self.tracks_cost = model in PRICES
+        self._timeouts: tuple[type[Exception], ...] = (TimeoutError,)
         self.use_fallbacks = use_fallbacks and model not in NO_SERVER_FALLBACK
         if client is None:
             if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
@@ -231,10 +241,11 @@ class ClaudeAgent:
                 raise RuntimeError("set ANTHROPIC_API_KEY to use the claude agent")
             import anthropic
 
-            client = anthropic.Anthropic()
+            # No retries: by the time one finished, the screenshot would be stale.
+            client = anthropic.Anthropic(timeout=decision_timeout_s, max_retries=0)
+            self._timeouts = (TimeoutError, anthropic.APITimeoutError)
         self.client = client
         self.scenario: Scenario | None = None
-        self.frames: deque[bytes] = deque(maxlen=self.frames_in_context)
         self.notes = ""
 
     def describe(self) -> dict[str, Any]:
@@ -244,11 +255,11 @@ class ClaudeAgent:
             "effort": self.effort,
             "frames_in_context": self.frames_in_context,
             "fallbacks": self.use_fallbacks,
+            "decision_timeout_s": self.decision_timeout_s,
         }
 
     def reset(self, scenario: Scenario) -> None:
         self.scenario = scenario
-        self.frames.clear()
         self.notes = ""
 
     @property
@@ -258,12 +269,8 @@ class ClaudeAgent:
     # -- request building ------------------------------------------------------------
 
     def build_request(self, obs: Observation) -> dict[str, Any]:
-        if obs.frame_jpeg:
-            self.frames.append(obs.frame_jpeg)
         content: list[dict[str, Any]] = []
-        n = len(self.frames)
-        for i, frame in enumerate(self.frames):
-            label = "Current screen:" if i == n - 1 else f"Screen {n - 1 - i} step(s) ago:"
+        for label, frame in labelled_frames(obs, self.frames_in_context):
             content.append({"type": "text", "text": label})
             content.append(
                 {
@@ -322,16 +329,21 @@ class ClaudeAgent:
 
     def act(self, obs: Observation) -> AgentDecision:
         request = self.build_request(obs)
-        if self.use_fallbacks:
-            response = self.client.beta.messages.create(**request)
-        else:
-            response = self.client.messages.create(**request)
+        messages = self.client.beta.messages if self.use_fallbacks else self.client.messages
+        try:
+            response = messages.create(**request)
+        except self._timeouts as exc:
+            raise DecisionTimeout(f"no reply within {self.decision_timeout_s:g}s") from exc
         return self.parse_response(response)
 
     def parse_response(self, response: Any) -> AgentDecision:
         usage = _usage_dict(getattr(response, "usage", None))
         served_by = getattr(response, "model", None) or self.model
+        # A fallback model may have no price here; its cost must still count
+        # towards a cap, so use the requested model's price for it.
         cost = estimate_cost(served_by, usage)
+        if cost is None:
+            cost = estimate_cost(self.model, usage)
         if served_by != self.model:
             usage["served_by"] = served_by  # type: ignore[assignment]
 

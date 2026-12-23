@@ -19,6 +19,7 @@ from __future__ import annotations
 import logging
 import sys
 import time
+from collections import deque
 from collections.abc import Callable
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -26,7 +27,8 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from ...scenarios import Scenario
-from ...types import Action, GameState
+from ...types import HIT_INTERRUPT_FRACTION, Action, ActReport, Frame, GameState
+from ..base import pick_motion
 from .gamepad import GamepadController, Pad
 from .pixels import PixelConfig, PixelReading, read_pixels
 
@@ -40,6 +42,7 @@ log = logging.getLogger(__name__)
 DEFAULT_CONFIG = Path(__file__).with_name("config.yaml")
 REPO_ROOT = Path(__file__).resolve().parents[4]
 RESPAWN_WAIT_S = 9.0
+RECENT_FRAMES = 16  # kept for motion frames
 HUD_CHECKS = 10  # readings, 0.25 s apart, before warning that there is no HUD
 
 
@@ -146,6 +149,24 @@ class CampaignTracker:
         return events
 
 
+class HitDetector:
+    """Spots a big loss of health while actions run.
+
+    Health is compared with the highest reading since the actions began. Two low
+    readings in a row are needed, because an effect drawn over the bar can hide
+    it for a frame.
+    """
+
+    def __init__(self) -> None:
+        self._highest = 0.0
+        self._low = 0
+
+    def update(self, hp: float) -> bool:
+        self._highest = max(self._highest, hp)
+        self._low = self._low + 1 if self._highest - hp >= HIT_INTERRUPT_FRACTION else 0
+        return self._low >= 2
+
+
 def default_pad() -> Pad:
     if sys.platform == "linux":
         from .linux import UInputPad
@@ -203,6 +224,7 @@ class DSRBackend:
         self.estus = 0
         self._frame: Image | None = None
         self._frame_at = 0.0
+        self._recent: deque[tuple[float, Image]] = deque(maxlen=RECENT_FRAMES)
 
     # -- helpers ---------------------------------------------------------------------
 
@@ -261,8 +283,32 @@ class DSRBackend:
         now = time.monotonic()
         if self._frame is None or now - self._frame_at > max_age:
             self._frame = self.capture.grab()
-            self._frame_at = now
+            self._frame_at = time.monotonic()
+            self._recent.append((self._frame_at, self._frame))
         return self._frame
+
+    def _watch(self, hits: HitDetector) -> str | None:
+        """Look at the screen while actions run; return a reason to stop them."""
+        img = self.capture.try_grab()
+        if img is None:
+            return None
+        now = time.monotonic()
+        self._recent.append((now, img))
+        r = read_pixels(img, self.pixels)
+        # Only banners go to the trackers from here. Their other rules count
+        # consecutive readings, and were set for one or two readings per step.
+        if r.death_banner or r.victory_banner:
+            if self.campaign is not None:
+                events = self.campaign.update(r, now)
+                if events:
+                    return events[0]
+            else:
+                self.tracker.update(r)
+                if self.tracker.won:
+                    return "boss_defeated"
+                if self.tracker.dead:
+                    return "died"
+        return "hit" if hits.update(r.player_hp) else None
 
     # -- GameBackend -----------------------------------------------------------------
 
@@ -277,6 +323,7 @@ class DSRBackend:
         self.at_title = False
         self.pad.perform_all(scenario.entry_actions)
         self.tracker.reset()
+        self._recent.clear()
         self.estus = scenario.estus
         deadline = time.monotonic() + float(self.cfg.get("boss_bar_timeout_s", 30))
         while time.monotonic() < deadline:
@@ -295,6 +342,7 @@ class DSRBackend:
         else:
             log.warning("no existing save found; New Game will make the first one")
         self.at_title = False
+        self._recent.clear()
         self.campaign = CampaignTracker(
             cooldown_s=float(self.cfg.get("campaign_event_cooldown_s", 15)),
             bar_gone_frames=int(self.cfg.get("bar_gone_frames", 3)),
@@ -358,16 +406,23 @@ class DSRBackend:
     def observe(self) -> bytes | None:
         return self.capture.to_jpeg(self._grab())
 
-    def act(self, actions: list[Action]) -> None:
+    def motion_frames(self, count: int) -> list[Frame]:
+        recent = list(self._recent)
+        return [
+            Frame(self.capture.to_jpeg(recent[i][1]), round(self._frame_at - recent[i][0], 3))
+            for i in pick_motion([t for t, _ in recent], self._frame_at, count)
+        ]
+
+    def act(self, actions: list[Action]) -> ActReport:
         self.capture.ensure_focus()
-        if self.campaign is not None:
-            self.pad.perform_all(actions)
-            self._frame = None
-            return
-        # Estus is counted from use_item presses; the HUD number is not read.
-        self.estus = max(0, self.estus - sum(1 for a in actions if a.type.value == "use_item"))
-        self.pad.perform_all(actions)
+        hits = HitDetector()
+        report = self.pad.perform_all(actions, watch=lambda: self._watch(hits))
         self._frame = None
+        if self.campaign is None:
+            # Estus is counted from use_item presses; the HUD number is not read.
+            pressed = actions[: report.performed]
+            self.estus = max(0, self.estus - sum(a.type.value == "use_item" for a in pressed))
+        return report
 
     def elapse(self, seconds: float) -> None:
         pass  # the game runs in real time on its own

@@ -6,15 +6,15 @@ Dark Souls Bench gives any AI system a single, simple overview score for how wel
 
 The headline numbers are deliberately few:
 
-* **Bosses beaten** out of ten (pass@k, k = 3).
-* **Score** from 0 to 100: the mean over bosses of 1 if beaten, otherwise the best fraction of boss health removed.
+* **pass@1**: the share of attempts won, averaged over the ten bosses, with a 95% interval.
+* **Mean damage**: the average fraction of boss health removed.
 
-Everything else (pass@1, deaths, latency, invalid steps, cost) is a diagnostic. See [`methodology.md`](methodology.md) for the rules.
+Everything else (bosses beaten, the 0 to 100 score, deaths, latency, invalid steps, cost) is a diagnostic. See [`methodology.md`](methodology.md) for the rules.
 
 Two design choices follow from this purpose:
 
 * **One interface for every agent type.** An agent implements the `Agent` protocol in `src/dsbench/agents/base.py`: it receives a screenshot, optional HUD numbers and recent history, and returns one to four high-level actions. A trained policy and a language model are scored on the same footing.
-* **A score that still separates weak agents.** If most agents win nothing, a win count shows only zeros. The damage-fraction score keeps a ranking when win rates are near zero.
+* **A score that still separates weak agents.** If most agents win nothing, a win count shows only zeros. Mean damage keeps a ranking when win rates are near zero.
 
 ## Related benchmarks
 
@@ -36,6 +36,12 @@ The details below come from the projects' own descriptions as summarised when th
 * The best reported model, Gemini 2.5 Pro, completed 0.48% of the full benchmark and 1.6% of the Lite version, where the game pauses during inference.
 * No Dark Souls content.
 
+### AutoPILOT and JoyTwin
+
+* Agent harnesses for real-time games (arXiv:2611.28202 and arXiv:2612.07498), not Dark Souls benchmarks. Both let play continue while a slow model thinks.
+* Two ideas here come from them: screenshots a fraction of a second apart to show motion (JoyTwin), and returning control to the model when something important happens (AutoPILOT).
+* Agents here still stop acting while they think. An agent that acts and thinks at once would be a separate track.
+
 ### Orak and BALROG
 
 * Broader game suites for LLM agents. Neither includes Dark Souls.
@@ -53,7 +59,7 @@ No benchmark found at the time of writing scores an agent on finishing Dark Soul
 | Intended agents | Any, through one protocol | RL and evolutionary | VLM | LLM |
 | Interface | Screenshot to high-level actions on a virtual gamepad | Gymnasium-style | Screen and controls | Mostly text or structured state |
 | Timing | Real time; pausing is a separate track | Gymnasium step loop | Real time; paused Lite track | Mostly turn-based |
-| Headline | Bosses beaten and a 0 to 100 score | Win rate per boss | Share of game completed | Task progress |
+| Headline | pass@1 and mean damage | Win rate per boss | Share of game completed | Task progress |
 | Delivery | Python package, simulator, Windows backend | Containers | Not covered here | Not covered here |
 
 ## Design differences
@@ -95,7 +101,7 @@ Three of the first five scenarios have no DSLE-5 counterpart: `taurus_demon` (2)
 * **Pace.** Here the game runs while the model thinks, so slow decisions cost health. DSLE executes each step as a real action against the running game, but I have not checked how it handles the time an agent spends deciding.
 * **Quelaag.** With no scenario for it, a full DSLE-5 run is not possible. Adding it would need a new checkpoint save, a scenario entry and a tuned screen region for the hazard fight.
 
-DSLE also reports survival time and damage dealt because win rate alone hides the failure cases. This project's score and damage fraction serve the same purpose.
+DSLE also reports survival time and damage dealt because win rate alone hides the failure cases. This project's mean damage serves the same purpose.
 
 ## Limitations of this comparison
 

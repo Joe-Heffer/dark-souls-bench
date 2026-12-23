@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from .agents import make_agent
+from .agents.base import DEFAULT_DECISION_TIMEOUT_S, require_known_cost
 from .backends import make_backend, make_campaign_backend
 from .report import build_report
 from .results import RunRecorder, new_run_id
@@ -27,6 +28,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         effort=args.effort,
         frames_in_context=args.frames,
         use_fallbacks=not args.no_fallbacks,
+        decision_timeout_s=args.decision_timeout,
     )
     if args.backend == "mock":
         backend = make_backend("mock", seed=args.seed)
@@ -61,9 +63,12 @@ def cmd_run(args: argparse.Namespace) -> int:
         backend.close()
     score = recorder.finish(results)
     print(
-        f"\n{label}: beat {score.bosses_beaten}/{score.bosses_total} bosses, "
-        f"score {score.score:.1f}, pass@1 {score.pass_at_1:.0%}"
+        f"\n{label}: pass@1 {score.pass_at_1:.0%}, mean damage {score.mean_damage:.0%}, "
+        f"beat {score.bosses_beaten}/{score.bosses_total} bosses "
+        f"(best of {args.attempts}), score {score.score:.1f}"
     )
+    if score.errors:
+        print(f"{score.errors} attempt(s) ended in a harness error and are not scored.")
     print(f"Results: {recorder.dir}")
     return 0
 
@@ -92,6 +97,28 @@ def parse_duration(text: str) -> float:
     return total
 
 
+def positive_seconds(text: str) -> float:
+    seconds = parse_duration(text)
+    if not 0 < seconds < float("inf"):
+        raise argparse.ArgumentTypeError(f"bad duration {text!r}; it must be more than zero")
+    return seconds
+
+
+def _add_frame_and_timeout_options(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--frames",
+        type=int,
+        default=2,
+        help="screenshots per request: the current one, and others about 0.2s apart before it",
+    )
+    parser.add_argument(
+        "--decision-timeout",
+        type=positive_seconds,
+        default=DEFAULT_DECISION_TIMEOUT_S,
+        help="give up on a model reply after this long and wait instead (default 10s)",
+    )
+
+
 def _wait_for_player() -> None:
     print(
         "\nCreate the standard character in the game window (Knight, no gift,\n"
@@ -110,7 +137,12 @@ def cmd_campaign(args: argparse.Namespace) -> int:
         effort=args.effort,
         frames_in_context=args.frames,
         use_fallbacks=not args.no_fallbacks,
+        decision_timeout_s=args.decision_timeout,
     )
+    try:
+        require_known_cost(agent, args.max_cost)
+    except ValueError as exc:
+        raise SystemExit(f"error: {exc}") from exc
     if args.backend == "mock":
         backend = make_campaign_backend("mock", seed=args.seed)
     else:
@@ -235,7 +267,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     r.add_argument("--model", help="model id (OpenRouter: e.g. anthropic/claude-sonnet-5.6)")
     r.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
-    r.add_argument("--frames", type=int, default=2, help="screenshots per request")
+    _add_frame_and_timeout_options(r)
     r.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
     r.add_argument("--dsr-config", help="YAML overriding backends/dsr/config.yaml")
     r.set_defaults(func=cmd_run)
@@ -259,7 +291,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     cg.add_argument("--model", help="model id (OpenRouter: e.g. anthropic/claude-sonnet-5.6)")
     cg.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
-    cg.add_argument("--frames", type=int, default=2, help="screenshots per request")
+    _add_frame_and_timeout_options(cg)
     cg.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
     cg.add_argument("--dsr-config", help="YAML overriding backends/dsr/config.yaml")
     cg.set_defaults(func=cmd_campaign)

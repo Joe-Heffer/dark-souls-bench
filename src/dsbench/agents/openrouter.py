@@ -18,9 +18,9 @@ import base64
 import difflib
 import json
 import os
+import time
 import urllib.error
 import urllib.request
-from collections import deque
 from typing import Any
 
 from ..scenarios import Scenario
@@ -34,11 +34,12 @@ from ..types import (
     Observation,
     parse_actions,
 )
+from .base import DEFAULT_DECISION_TIMEOUT_S, DecisionTimeout, labelled_frames
 from .claude import CAMPAIGN_PROMPT, NOTES_LIMIT, SYSTEM_PROMPT, make_act_tool
 
 BASE_URL = "https://openrouter.ai/api/v1"
 API_KEY_ENV = "OPENROUTER_API_KEY"
-REQUEST_TIMEOUT_S = 120.0
+CHECK_TIMEOUT_S = 120.0  # for the checks before a run
 
 # OpenRouter's unified reasoning levels; the harness's two highest map to "high".
 REASONING_EFFORT = {
@@ -72,17 +73,42 @@ class OpenRouterError(RuntimeError):
     pass
 
 
+def _read_all(resp: Any, deadline: float) -> bytes:
+    """Read a response body, giving up at `deadline` (on the monotonic clock).
+
+    The socket timeout alone is not enough: it restarts whenever any data
+    arrives, and a slow reply can be padded with whitespace to keep it alive.
+    """
+    chunks = []
+    while chunk := resp.read1(65536):
+        chunks.append(chunk)
+        if time.monotonic() > deadline:
+            raise TimeoutError("reply took too long")
+    return b"".join(chunks)
+
+
 class OpenRouterClient:
     """A minimal client for OpenRouter's `/chat/completions` endpoint."""
 
-    def __init__(self, api_key: str | None = None, base_url: str = BASE_URL):
+    def __init__(
+        self,
+        api_key: str | None = None,
+        base_url: str = BASE_URL,
+        timeout_s: float = DEFAULT_DECISION_TIMEOUT_S,
+    ):
         key = api_key or os.environ.get(API_KEY_ENV)
         if not key:
             raise OpenRouterError(f"set {API_KEY_ENV} to use the openrouter agent")
         self.api_key = key
         self.base_url = base_url.rstrip("/")
+        self.timeout_s = timeout_s
 
-    def _send(self, path: str, request: dict[str, Any] | None = None) -> dict[str, Any]:
+    def _send(
+        self,
+        path: str,
+        request: dict[str, Any] | None = None,
+        timeout_s: float = CHECK_TIMEOUT_S,
+    ) -> dict[str, Any]:
         """GET `path`, or POST `request` to it as JSON."""
         http_request = urllib.request.Request(
             f"{self.base_url}{path}",
@@ -93,20 +119,25 @@ class OpenRouterClient:
                 "X-Title": "dsbench",
             },
         )
+        deadline = time.monotonic() + timeout_s
         try:
-            with urllib.request.urlopen(http_request, timeout=REQUEST_TIMEOUT_S) as resp:
-                body = json.load(resp)
+            with urllib.request.urlopen(http_request, timeout=timeout_s) as resp:
+                body = json.loads(_read_all(resp, deadline))
         except urllib.error.HTTPError as exc:
             detail = exc.read().decode("utf-8", "replace")[:300]
             raise OpenRouterError(f"HTTP {exc.code}: {detail}") from exc
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError) as exc:
+            if isinstance(exc, TimeoutError) or isinstance(
+                getattr(exc, "reason", None), TimeoutError
+            ):
+                raise DecisionTimeout(f"no reply within {timeout_s:g}s") from exc
             raise OpenRouterError(f"request failed: {exc}") from exc
         if not isinstance(body, dict):
             raise OpenRouterError("unexpected response")
         return body
 
     def create(self, request: dict[str, Any]) -> dict[str, Any]:
-        body = self._send("/chat/completions", request)
+        body = self._send("/chat/completions", request, timeout_s=self.timeout_s)
         # OpenRouter reports upstream failures as a 200 with an `error` object.
         if "error" in body and not body.get("choices"):
             raise OpenRouterError(str(body["error"])[:300])
@@ -169,6 +200,7 @@ class OpenRouterAgent:
         effort: str | None = None,
         frames_in_context: int = 2,
         max_tokens: int = 8000,
+        decision_timeout_s: float = DEFAULT_DECISION_TIMEOUT_S,
         client: Any = None,
     ):
         if not model:
@@ -179,12 +211,12 @@ class OpenRouterAgent:
         self.effort = effort
         self.frames_in_context = max(1, frames_in_context)
         self.max_tokens = max_tokens
+        self.decision_timeout_s = decision_timeout_s
         if client is None:
-            client = OpenRouterClient()
+            client = OpenRouterClient(timeout_s=decision_timeout_s)
             client.check(model)
         self.client = client
         self.scenario: Scenario | None = None
-        self.frames: deque[bytes] = deque(maxlen=self.frames_in_context)
         self.notes = ""
 
     def describe(self) -> dict[str, Any]:
@@ -193,11 +225,11 @@ class OpenRouterAgent:
             "model": self.model,
             "effort": self.effort,
             "frames_in_context": self.frames_in_context,
+            "decision_timeout_s": self.decision_timeout_s,
         }
 
     def reset(self, scenario: Scenario) -> None:
         self.scenario = scenario
-        self.frames.clear()
         self.notes = ""
 
     @property
@@ -207,12 +239,8 @@ class OpenRouterAgent:
     # -- request building ------------------------------------------------------------
 
     def build_request(self, obs: Observation) -> dict[str, Any]:
-        if obs.frame_jpeg:
-            self.frames.append(obs.frame_jpeg)
         content: list[dict[str, Any]] = []
-        n = len(self.frames)
-        for i, frame in enumerate(self.frames):
-            label = "Current screen:" if i == n - 1 else f"Screen {n - 1 - i} step(s) ago:"
+        for label, frame in labelled_frames(obs, self.frames_in_context):
             content.append({"type": "text", "text": label})
             b64 = base64.standard_b64encode(frame).decode("ascii")
             content.append(

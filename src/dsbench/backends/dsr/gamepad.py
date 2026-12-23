@@ -12,7 +12,7 @@ import time
 from collections.abc import Callable
 from typing import Protocol
 
-from ...types import Action, ActionType, Direction
+from ...types import Action, ActionType, ActReport, Direction
 
 # Default DSR Xbox layout: A interacts, B rolls (held, it sprints).
 BUTTONS = {
@@ -66,6 +66,14 @@ DPAD_BUTTONS = {
 }
 
 
+# Pauses at least this long are spent watching the screen, about this often.
+WATCH_EVERY_S = 0.2
+
+
+class Interrupted(Exception):
+    """Raised inside a pause to abandon the current actions."""
+
+
 class Pad(Protocol):
     def press(self, button: str) -> None: ...
     def release(self, button: str) -> None: ...
@@ -79,6 +87,29 @@ class GamepadController:
     def __init__(self, pad: Pad, sleep: Callable[[float], None] = time.sleep):
         self.pad = pad
         self.sleep = sleep
+        self._watch: Callable[[], str | None] | None = None
+        self._watch_cost_s = 0.1  # how long the last look at the screen took
+
+    def _pause(self, seconds: float) -> None:
+        """Wait, looking at the screen meanwhile if there is time to.
+
+        The time a look takes counts towards the pause, and none is started that
+        would probably overrun it, so holds and animations keep their length.
+        """
+        if self._watch is None:
+            self.sleep(seconds)
+            return
+        deadline = time.monotonic() + seconds
+        while (left := deadline - time.monotonic()) > 0:
+            if left < WATCH_EVERY_S + self._watch_cost_s:
+                self.sleep(left)
+                return
+            self.sleep(WATCH_EVERY_S)
+            started = time.monotonic()
+            reason = self._watch()
+            self._watch_cost_s = time.monotonic() - started
+            if reason:
+                raise Interrupted(reason)
 
     def tap(self, button: str, hold_s: float = TAP_S) -> None:
         self.pad.press(button)
@@ -90,18 +121,18 @@ class GamepadController:
         dur = action.duration_ms / 1000
         stick = STICK[action.direction]
         if t is ActionType.WAIT:
-            self.sleep(dur)
+            self._pause(dur)
         elif t is ActionType.MOVE:
             self.pad.left_stick(*stick)
-            self.sleep(dur)
+            self._pause(dur)
             self.pad.left_stick(0.0, 0.0)
         elif t is ActionType.CAMERA:
             self.pad.right_stick(*stick)
-            self.sleep(dur)
+            self._pause(dur)
             self.pad.right_stick(0.0, 0.0)
         elif t is ActionType.BLOCK:
             self.pad.press(BUTTONS["block"])
-            self.sleep(dur)
+            self._pause(dur)
             self.pad.release(BUTTONS["block"])
         elif t is ActionType.ROLL:
             # Point the stick first so the roll goes the right way.
@@ -109,42 +140,52 @@ class GamepadController:
             self.sleep(0.03)
             self.tap(BUTTONS["roll"])
             self.pad.left_stick(0.0, 0.0)
-            self.sleep(FIXED[t] - TAP_S - 0.03)
+            self._pause(FIXED[t] - TAP_S - 0.03)
         elif t in (ActionType.HEAVY_ATTACK, ActionType.PARRY):
             name = TRIGGERS[t.value]
             self.pad.trigger(name, 1.0)
             self.sleep(TAP_S)
             self.pad.trigger(name, 0.0)
-            self.sleep(FIXED[t] - TAP_S)
+            self._pause(FIXED[t] - TAP_S)
         elif t in (ActionType.LIGHT_ATTACK, ActionType.USE_ITEM):
             self.tap(BUTTONS[t.value])
-            self.sleep(FIXED[t] - TAP_S)
+            self._pause(FIXED[t] - TAP_S)
         elif t is ActionType.TOGGLE_LOCK_ON:
             self.tap(BUTTONS["lock_on"])
-            self.sleep(FIXED[t] - TAP_S)
+            self._pause(FIXED[t] - TAP_S)
         elif t is ActionType.SPRINT:
             # Hold the roll button while moving to sprint.
             self.pad.left_stick(*stick)
             self.sleep(0.05)
             self.pad.press(BUTTONS["roll"])
-            self.sleep(max(0.0, dur - 0.05))
+            self._pause(max(0.0, dur - 0.05))
             self.pad.release(BUTTONS["roll"])
             self.pad.left_stick(0.0, 0.0)
         elif t is ActionType.DPAD:
             self.tap(DPAD_BUTTONS[action.direction])
-            self.sleep(FIXED[t] - TAP_S)
+            self._pause(FIXED[t] - TAP_S)
         elif t in (ActionType.INTERACT, ActionType.OPEN_MENU, ActionType.MENU_BACK):
             self.tap(BUTTONS[t.value])
-            self.sleep(FIXED[t] - TAP_S)
+            self._pause(FIXED[t] - TAP_S)
         else:  # pragma: no cover - enum is exhaustive
             raise ValueError(t)
 
-    def perform_all(self, actions: list[Action]) -> None:
+    def perform_all(
+        self, actions: list[Action], watch: Callable[[], str | None] | None = None
+    ) -> ActReport:
+        """Perform the actions, stopping early if `watch` returns a reason to."""
+        performed = 0
+        self._watch = watch
         try:
             for a in actions:
+                performed += 1
                 self.perform(a)
+        except Interrupted as exc:
+            return ActReport(performed, str(exc))
         finally:
+            self._watch = None
             self.pad.reset()
+        return ActReport(performed)
 
 
 class VGamepadPad:

@@ -5,7 +5,29 @@ from __future__ import annotations
 from typing import Protocol
 
 from ..scenarios import Scenario
-from ..types import Action, GameState
+from ..types import Action, ActReport, Frame, GameState
+
+MOTION_SPACING_S = 0.2  # aimed-for time between motion frames
+MIN_SPACING_S = 0.15
+MAX_SPACING_S = 1.0  # a frame from longer ago does not show motion
+
+
+def pick_motion(times: list[float], now: float, count: int) -> list[int]:
+    """Indices (oldest first) of up to `count` earlier frames that show recent motion.
+
+    `times` is in ascending order. Working back from `now`, each pick is the
+    newest frame at least MIN_SPACING_S before the last one. The search stops
+    at a gap over MAX_SPACING_S.
+    """
+    picked: list[int] = []
+    last = now
+    for i in range(len(times) - 1, -1, -1):
+        if len(picked) >= count or last - times[i] > MAX_SPACING_S:
+            break
+        if last - times[i] >= MIN_SPACING_S - 1e-9:
+            picked.append(i)
+            last = times[i]
+    return picked[::-1]
 
 
 class GameBackend(Protocol):
@@ -18,8 +40,19 @@ class GameBackend(Protocol):
     def observe(self) -> bytes | None:
         """Return the current screen as JPEG bytes (or None if unavailable)."""
 
-    def act(self, actions: list[Action]) -> None:
-        """Perform the actions in order. Blocks until they finish."""
+    def motion_frames(self, count: int) -> list[Frame]:
+        """Up to `count` frames from just before the last `observe`, oldest first.
+
+        They come from while the previous actions ran, so there may be fewer
+        (none at the start of an attempt).
+        """
+
+    def act(self, actions: list[Action]) -> ActReport:
+        """Perform the actions in order, blocking until they finish.
+
+        Actions that have not started are dropped if the player takes a big hit
+        or dies, or the boss is defeated, so the agent can react.
+        """
 
     def elapse(self, seconds: float) -> None:
         """Account for wall-clock time spent by the agent deciding.
@@ -48,8 +81,19 @@ class CampaignBackend(Protocol):
     def observe(self) -> bytes | None:
         """Return the current screen as JPEG bytes (or None if unavailable)."""
 
-    def act(self, actions: list[Action]) -> None:
-        """Perform the actions in order. Blocks until they finish."""
+    def motion_frames(self, count: int) -> list[Frame]:
+        """Up to `count` frames from just before the last `observe`, oldest first.
+
+        They come from while the previous actions ran, so there may be fewer
+        (none at the start of an attempt).
+        """
+
+    def act(self, actions: list[Action]) -> ActReport:
+        """Perform the actions in order, blocking until they finish.
+
+        Actions that have not started are dropped if the player takes a big hit
+        or dies, or the boss is defeated, so the agent can react.
+        """
 
     def elapse(self, seconds: float) -> None:
         """Account for wall-clock time spent by the agent deciding."""

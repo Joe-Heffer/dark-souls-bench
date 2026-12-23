@@ -35,8 +35,8 @@ tests/               pytest test suite
 2. The runner (`runner.py`) steps through observations and actions in real time:
    * On each step, the backend returns an observation (screenshot, optional HUD numbers and recent history).
    * The agent returns 1 to 4 high-level actions.
-   * The backend executes those actions on the simulator or virtual gamepad.
-3. `scoring.py` aggregates attempt outcomes into pass@1, bosses beaten and the 0–100 score. `report.py` turns saved runs into a Markdown report.
+   * The backend executes those actions on the simulator or virtual gamepad. It keeps recent frames to show motion, and drops the remaining actions after a big hit, a death or a win. On the real game this happens inside the gamepad's own pauses, on one thread.
+3. `scoring.py` aggregates attempt outcomes into pass@1 and mean damage with 95% intervals, bosses beaten and the 0–100 score. `report.py` turns saved runs into a Markdown report.
 
 See [`methodology.md`](methodology.md) for the exact episode flow, action set, scoring rules and campaign mode rules.
 
