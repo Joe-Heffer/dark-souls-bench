@@ -6,18 +6,23 @@ import logging
 import statistics
 import time
 from collections import deque
+from dataclasses import asdict
 from typing import Any
 
 from .agents.base import Agent
 from .backends.base import CampaignBackend, GameBackend
 from .results import RunRecorder
 from .scenarios import Scenario, campaign_scenario
+from .telemetry import Metrics, exception_trace, utc_now
 from .types import (
     WAIT,
+    Action,
     AgentDecision,
     AttemptResult,
     CampaignEvent,
     CampaignResult,
+    GameEvent,
+    GameState,
     Observation,
     StepRecord,
 )
@@ -75,8 +80,118 @@ def _decide(agent: Agent, obs: Observation) -> tuple[AgentDecision, float]:
         decision = agent.act(obs)
     except Exception as exc:  # an agent crash costs the step, not the run
         log.exception("agent error")
-        decision = AgentDecision([WAIT], error=f"{type(exc).__name__}: {exc}")
+        decision = AgentDecision(
+            [WAIT], error=f"{type(exc).__name__}: {exc}", trace=exception_trace(exc)
+        )
     return decision, time.monotonic() - t0
+
+
+class _Episode:
+    """Plays and records the steps of one attempt or campaign."""
+
+    def __init__(
+        self,
+        backend: GameBackend | CampaignBackend,
+        agent: Agent,
+        scenario_id: str,
+        attempt: int,
+        recorder: RunRecorder | None,
+        simulate_latency: bool,
+    ):
+        self.backend = backend
+        self.agent = agent
+        self.scenario_id = scenario_id
+        self.attempt = attempt
+        self.recorder = recorder
+        self.simulate_latency = simulate_latency
+        self.usage = _Usage()
+        self.metrics = Metrics()
+        self.start = backend.now()
+        backend.drain_events()  # anything from before the clock started
+
+    def elapsed(self) -> float:
+        return self.backend.now() - self.start
+
+    def observe(self) -> tuple[bytes | None, float]:
+        """The current screen, and the wall-clock time it took to capture."""
+        t0 = time.monotonic()
+        frame = self.backend.observe()
+        seconds = time.monotonic() - t0
+        self.metrics.observe_s += seconds
+        return frame, seconds
+
+    def _log_events(self, step: int, phase: str, events: list[GameEvent]) -> None:
+        self.metrics.game_events(events)
+        if self.recorder:
+            self.recorder.record_game_events(
+                self.scenario_id, self.attempt, step, phase, events, self.start
+            )
+
+    def play_step(self, obs: Observation, observe_s: float) -> tuple[list[Action], GameState]:
+        """Ask the agent, perform its actions and record both."""
+        rec, sid, n = self.recorder, self.scenario_id, self.attempt
+        frame_file = rec.save_frame(sid, n, obs.step, obs.frame_jpeg) if rec else None
+
+        decision, latency = _decide(self.agent, obs)
+        self.usage.add(decision, latency)
+        self.metrics.decision(decision, latency)
+        if self.simulate_latency:
+            self.backend.elapse(latency)
+        decided_at = self.elapsed()
+        thinking_events = self.backend.drain_events()
+
+        actions = decision.actions or [WAIT]
+        t0 = time.monotonic()
+        try:
+            self.backend.act(actions)
+        finally:
+            # Logged after acting, so that writing files never delays the agent's
+            # move, and even if acting failed, so that a paid answer is not lost.
+            act_s = time.monotonic() - t0
+            acted_at = self.elapsed()
+            self.metrics.acted(actions, act_s)
+            if rec:
+                rec.record_trace(sid, n, obs.step, decision.trace)
+            self._log_events(obs.step, "think", thinking_events)
+            self._log_events(obs.step, "act", self.backend.drain_events())
+
+        after = self.backend.read_state()
+        self.metrics.state(after)
+        if rec:
+            rec.record_step(
+                sid,
+                n,
+                StepRecord(
+                    step=obs.step,
+                    elapsed_s=round(obs.elapsed_s, 3),
+                    latency_s=round(latency, 3),
+                    actions=[a.to_dict() for a in actions],
+                    player_hp=after.player_hp,
+                    boss_hp=after.boss_hp,
+                    note=decision.note,
+                    error=decision.error,
+                    usage=decision.usage,
+                    cost_usd=decision.cost_usd,
+                    recorded_at=utc_now(),
+                    decided_at_s=round(decided_at, 3),
+                    acted_at_s=round(acted_at, 3),
+                    observe_s=round(observe_s, 4),
+                    act_s=round(act_s, 3),
+                    state_before=asdict(obs.state),
+                    state_after=asdict(after),
+                    frame=frame_file,
+                    frame_bytes=len(obs.frame_jpeg or b""),
+                ),
+            )
+        return actions, after
+
+    def save_final_frame(self) -> None:
+        if not self.recorder:
+            return
+        try:
+            self.recorder.save_final_frame(self.scenario_id, self.attempt, self.backend.observe())
+        except Exception as exc:  # a missing picture must not cost the result
+            log.warning("could not save the final frame: %s", exc)
 
 
 def run_attempt(
@@ -92,12 +207,12 @@ def run_attempt(
 ) -> AttemptResult:
     backend.load_checkpoint(scenario, attempt)
     agent.reset(scenario)
-    start = backend.now()
+    episode = _Episode(backend, agent, scenario.id, attempt, recorder, simulate_latency)
     start_boss = backend.read_state()
     boss_max = start_boss.boss_hp_max or 1.0
 
     history: deque[str] = deque(maxlen=HISTORY_LEN)
-    usage = _Usage()
+    usage, metrics = episode.usage, episode.metrics
     lowest_boss_hp = start_boss.boss_hp
     outcome, error = "max_steps", None
     step = 0
@@ -105,7 +220,8 @@ def run_attempt(
     try:
         for step in range(1, max_steps + 1):
             state = backend.read_state()
-            elapsed = backend.now() - start
+            metrics.state(state)
+            elapsed = episode.elapsed()
             if state.boss_visible:
                 lowest_boss_hp = min(lowest_boss_hp, state.boss_hp)
             if state.boss_defeated:
@@ -118,59 +234,35 @@ def run_attempt(
                 outcome = "timeout"
                 break
 
+            frame, observe_s = episode.observe()
             obs = Observation(
                 step=step,
                 elapsed_s=elapsed,
                 time_limit_s=scenario.time_limit_s,
                 state=state,
-                frame_jpeg=backend.observe(),
+                frame_jpeg=frame,
                 history=list(history),
                 show_hud=show_hud,
             )
-            if recorder:
-                recorder.save_frame(scenario.id, attempt, step, obs.frame_jpeg)
-
-            decision, latency = _decide(agent, obs)
-            usage.add(decision, latency)
-            if simulate_latency:
-                backend.elapse(latency)
-
-            actions = decision.actions or [WAIT]
-            backend.act(actions)
-
-            after = backend.read_state()
+            actions, after = episode.play_step(obs, observe_s)
             history.append(
                 f"t={elapsed:5.1f}s {', '.join(a.describe() for a in actions)}"
                 f" -> player HP {after.player_hp_fraction:.0%},"
                 f" boss HP {after.boss_hp_fraction:.0%}"
             )
-            if recorder:
-                recorder.record_step(
-                    scenario.id,
-                    attempt,
-                    StepRecord(
-                        step=step,
-                        elapsed_s=round(elapsed, 3),
-                        latency_s=round(latency, 3),
-                        actions=[a.to_dict() for a in actions],
-                        player_hp=after.player_hp,
-                        boss_hp=after.boss_hp,
-                        note=decision.note,
-                        error=decision.error,
-                        usage=decision.usage,
-                        cost_usd=decision.cost_usd,
-                    ),
-                )
     except Exception as exc:
         log.exception("attempt failed")
         outcome, error = "error", f"{type(exc).__name__}: {exc}"
 
+    duration = episode.elapsed()
+    if outcome != "error":
+        episode.save_final_frame()
     result = AttemptResult(
         scenario_id=scenario.id,
         attempt=attempt,
         outcome=outcome,
         boss_damage_fraction=round(max(0.0, min(1.0, 1 - lowest_boss_hp / boss_max)), 4),
-        duration_s=round(backend.now() - start, 2),
+        duration_s=round(duration, 2),
         steps=step,
         latency_p50_s=usage.p50,
         latency_p95_s=usage.p95,
@@ -179,6 +271,7 @@ def run_attempt(
         cost_usd=usage.cost_rounded,
         invalid_steps=usage.invalid,
         error=error,
+        metrics=metrics.to_dict(),
     )
     if recorder:
         recorder.record_attempt(result)
@@ -227,9 +320,9 @@ def run_campaign(
     """
     backend.start_new_game()
     agent.reset(campaign_scenario(budget_s))
-    start = backend.now()
+    episode = _Episode(backend, agent, "campaign", 1, recorder, simulate_latency)
     history: deque[str] = deque(maxlen=HISTORY_LEN)
-    usage = _Usage()
+    usage, metrics = episode.usage, episode.metrics
     kills = deaths = 0
     boss_times: list[float] = []
     outcome, error = "max_steps", None
@@ -238,8 +331,9 @@ def run_campaign(
     try:
         for step in range(1, max_steps + 1):
             state = backend.read_state()
-            elapsed = backend.now() - start
-            frame = backend.observe()
+            metrics.state(state)
+            elapsed = episode.elapsed()
+            frame, observe_s = episode.observe()
             for kind, total in (("boss_defeated", state.bosses_defeated), ("died", state.deaths)):
                 seen = kills if kind == "boss_defeated" else deaths
                 for count in range(seen + 1, total + 1):
@@ -266,48 +360,24 @@ def run_campaign(
                 history=list(history),
                 show_hud=show_hud,
             )
-            if recorder:
-                recorder.save_frame("campaign", 1, step, frame)
-
-            decision, latency = _decide(agent, obs)
-            usage.add(decision, latency)
-            if simulate_latency:
-                backend.elapse(latency)
-            actions = decision.actions or [WAIT]
-            backend.act(actions)
-
-            after = backend.read_state()
+            actions, after = episode.play_step(obs, observe_s)
             history.append(
                 f"t={elapsed:6.1f}s {', '.join(a.describe() for a in actions)}"
                 f" -> player HP {after.player_hp_fraction:.0%}"
                 + (f", boss HP {after.boss_hp_fraction:.0%}" if after.boss_visible else "")
             )
-            if recorder:
-                recorder.record_step(
-                    "campaign",
-                    1,
-                    StepRecord(
-                        step=step,
-                        elapsed_s=round(elapsed, 3),
-                        latency_s=round(latency, 3),
-                        actions=[a.to_dict() for a in actions],
-                        player_hp=after.player_hp,
-                        boss_hp=after.boss_hp,
-                        note=decision.note,
-                        error=decision.error,
-                        usage=decision.usage,
-                        cost_usd=decision.cost_usd,
-                    ),
-                )
     except Exception as exc:
         log.exception("campaign failed")
         outcome, error = "error", f"{type(exc).__name__}: {exc}"
 
+    duration = episode.elapsed()
+    if outcome != "error":
+        episode.save_final_frame()
     return CampaignResult(
         outcome=outcome,
         bosses_defeated=kills,
         deaths=deaths,
-        duration_s=round(backend.now() - start, 2),
+        duration_s=round(duration, 2),
         steps=step,
         boss_times_s=boss_times,
         latency_p50_s=usage.p50,
@@ -317,4 +387,5 @@ def run_campaign(
         cost_usd=usage.cost_rounded,
         invalid_steps=usage.invalid,
         error=error,
+        metrics=metrics.to_dict(),
     )

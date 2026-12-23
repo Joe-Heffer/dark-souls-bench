@@ -24,6 +24,7 @@ from collections import deque
 from typing import Any
 
 from ..scenarios import Scenario
+from ..telemetry import jsonable
 from ..types import (
     BOSS_ACTIONS,
     CAMPAIGN_ACTIONS,
@@ -193,6 +194,7 @@ class OpenRouterAgent:
             "model": self.model,
             "effort": self.effort,
             "frames_in_context": self.frames_in_context,
+            "max_tokens": self.max_tokens,
         }
 
     def reset(self, scenario: Scenario) -> None:
@@ -261,7 +263,32 @@ class OpenRouterAgent:
     # -- acting ----------------------------------------------------------------------
 
     def act(self, obs: Observation) -> AgentDecision:
-        return self.parse_response(self.client.create(self.build_request(obs)))
+        request = self.build_request(obs)
+        response = self.client.create(request)
+        decision = self.parse_response(response)
+        decision.trace = self.trace(request, response)
+        return decision
+
+    def trace(self, request: dict[str, Any], response: dict[str, Any]) -> dict[str, Any]:
+        """The exchange as recorded in traces/ (screenshots are left out)."""
+        content = request["messages"][1]["content"]
+        choice = (response.get("choices") or [{}])[0]
+        message = choice.get("message") or {}
+        return {
+            "system": request["messages"][0]["content"],
+            "tools": request["tools"],
+            "prompt": content[-1]["text"],
+            "frames_sent": sum(1 for c in content if c["type"] == "image_url"),
+            "response_id": response.get("id"),
+            "model": response.get("model"),
+            "provider": response.get("provider"),
+            "stop_reason": choice.get("finish_reason"),
+            "native_stop_reason": choice.get("native_finish_reason"),
+            "usage": jsonable(response.get("usage")),
+            # `reasoning_details` repeats `reasoning` or holds encrypted blobs.
+            "content": jsonable({k: v for k, v in message.items() if k != "reasoning_details"}),
+            "notes": self.notes,
+        }
 
     def parse_response(self, response: dict[str, Any]) -> AgentDecision:
         usage = _usage_dict(response.get("usage"))

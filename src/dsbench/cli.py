@@ -6,6 +6,9 @@ import argparse
 import logging
 import sys
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import asdict
 from pathlib import Path
 
 from .agents import make_agent
@@ -18,6 +21,16 @@ from .scenarios import DEFAULT_SCENARIOS, load_scenarios
 AGENTS = ["random", "scripted", "claude", "openrouter"]
 
 
+@contextmanager
+def _recorded(recorder: RunRecorder) -> Iterator[None]:
+    """Note in run.json if the run stops before its results are in."""
+    try:
+        yield
+    except BaseException as exc:
+        recorder.close("interrupted" if isinstance(exc, KeyboardInterrupt) else "failed")
+        raise
+
+
 def cmd_run(args: argparse.Namespace) -> int:
     scenarios = load_scenarios(args.scenarios, only=args.only)
     agent = make_agent(
@@ -27,6 +40,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         effort=args.effort,
         frames_in_context=args.frames,
         use_fallbacks=not args.no_fallbacks,
+        thinking_summaries=args.thinking_summaries,
     )
     if args.backend == "mock":
         backend = make_backend("mock", seed=args.seed)
@@ -36,7 +50,11 @@ def cmd_run(args: argparse.Namespace) -> int:
     meta = {
         "agent": agent.describe(),
         "backend": args.backend,
+        "backend_settings": backend.describe(),
+        "simulated_latency": not args.no_simulated_latency,
+        "save_frames": args.save_frames,
         "scenarios": [s.id for s in scenarios],
+        "scenario_definitions": [asdict(s) for s in scenarios],
         "attempts_per_boss": args.attempts,
         "show_hud": not args.no_hud,
         "max_steps": args.max_steps,
@@ -47,16 +65,17 @@ def cmd_run(args: argparse.Namespace) -> int:
         args.out, new_run_id(f"{label}_{args.backend}"), meta, save_frames=args.save_frames
     )
     try:
-        results = run_gauntlet(
-            backend,
-            agent,
-            scenarios,
-            args.attempts,
-            recorder=recorder,
-            max_steps=args.max_steps,
-            show_hud=not args.no_hud,
-            simulate_latency=not args.no_simulated_latency,
-        )
+        with _recorded(recorder):
+            results = run_gauntlet(
+                backend,
+                agent,
+                scenarios,
+                args.attempts,
+                recorder=recorder,
+                max_steps=args.max_steps,
+                show_hud=not args.no_hud,
+                simulate_latency=not args.no_simulated_latency,
+            )
     finally:
         backend.close()
     score = recorder.finish(results)
@@ -110,6 +129,7 @@ def cmd_campaign(args: argparse.Namespace) -> int:
         effort=args.effort,
         frames_in_context=args.frames,
         use_fallbacks=not args.no_fallbacks,
+        thinking_summaries=args.thinking_summaries,
     )
     if args.backend == "mock":
         backend = make_campaign_backend("mock", seed=args.seed)
@@ -121,6 +141,9 @@ def cmd_campaign(args: argparse.Namespace) -> int:
         "mode": "campaign",
         "agent": agent.describe(),
         "backend": args.backend,
+        "backend_settings": backend.describe(),
+        "simulated_latency": not args.no_simulated_latency,
+        "save_frames": args.save_frames,
         "budget_s": args.budget,
         "max_steps": args.max_steps,
         "max_cost_usd": args.max_cost,
@@ -135,16 +158,17 @@ def cmd_campaign(args: argparse.Namespace) -> int:
         save_frames=args.save_frames,
     )
     try:
-        result = run_campaign(
-            backend,
-            agent,
-            budget_s=args.budget,
-            recorder=recorder,
-            max_steps=args.max_steps,
-            max_cost_usd=args.max_cost,
-            show_hud=not args.no_hud,
-            simulate_latency=not args.no_simulated_latency,
-        )
+        with _recorded(recorder):
+            result = run_campaign(
+                backend,
+                agent,
+                budget_s=args.budget,
+                recorder=recorder,
+                max_steps=args.max_steps,
+                max_cost_usd=args.max_cost,
+                show_hud=not args.no_hud,
+                simulate_latency=not args.no_simulated_latency,
+            )
     finally:
         backend.close()
     recorder.finish_campaign(result)
@@ -237,6 +261,11 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
     r.add_argument("--frames", type=int, default=2, help="screenshots per request")
     r.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
+    r.add_argument(
+        "--thinking-summaries",
+        action="store_true",
+        help="claude agent only: record summaries of the model's thinking (may add latency)",
+    )
     r.add_argument("--dsr-config", help="YAML overriding backends/dsr/config.yaml")
     r.set_defaults(func=cmd_run)
 
@@ -261,6 +290,11 @@ def build_parser() -> argparse.ArgumentParser:
     cg.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
     cg.add_argument("--frames", type=int, default=2, help="screenshots per request")
     cg.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
+    cg.add_argument(
+        "--thinking-summaries",
+        action="store_true",
+        help="claude agent only: record summaries of the model's thinking (may add latency)",
+    )
     cg.add_argument("--dsr-config", help="YAML overriding backends/dsr/config.yaml")
     cg.set_defaults(func=cmd_campaign)
 

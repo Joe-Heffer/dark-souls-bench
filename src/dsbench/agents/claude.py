@@ -19,6 +19,7 @@ from collections import deque
 from typing import Any
 
 from ..scenarios import Scenario
+from ..telemetry import jsonable
 from ..types import (
     BOSS_ACTIONS,
     CAMPAIGN_ACTIONS,
@@ -217,6 +218,7 @@ class ClaudeAgent:
         frames_in_context: int = 2,
         max_tokens: int = 8000,
         use_fallbacks: bool = True,
+        thinking_summaries: bool = False,
         client: Any = None,
     ):
         self.model = model
@@ -224,6 +226,7 @@ class ClaudeAgent:
         self.frames_in_context = max(1, frames_in_context)
         self.max_tokens = max_tokens
         self.use_fallbacks = use_fallbacks and model not in NO_SERVER_FALLBACK
+        self.thinking_summaries = thinking_summaries
         if client is None:
             if not (os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN")):
                 # Without this the SDK raises on every step, and the runner turns
@@ -244,6 +247,8 @@ class ClaudeAgent:
             "effort": self.effort,
             "frames_in_context": self.frames_in_context,
             "fallbacks": self.use_fallbacks,
+            "max_tokens": self.max_tokens,
+            "thinking_summaries": self.thinking_summaries,
         }
 
     def reset(self, scenario: Scenario) -> None:
@@ -313,6 +318,9 @@ class ClaudeAgent:
             "output_config": {"effort": self.effort},
             "messages": [{"role": "user", "content": content}],
         }
+        if self.thinking_summaries:
+            # Without this, thinking blocks come back with empty text.
+            request["thinking"]["display"] = "summarized"
         if self.use_fallbacks:
             request["betas"] = [FALLBACK_BETA]
             request["fallbacks"] = "default"
@@ -326,7 +334,27 @@ class ClaudeAgent:
             response = self.client.beta.messages.create(**request)
         else:
             response = self.client.messages.create(**request)
-        return self.parse_response(response)
+        decision = self.parse_response(response)
+        decision.trace = self.trace(request, response)
+        return decision
+
+    def trace(self, request: dict[str, Any], response: Any) -> dict[str, Any]:
+        """The exchange as recorded in traces/ (screenshots are left out)."""
+        content = request["messages"][0]["content"]
+        return {
+            "system": request["system"],
+            "tools": request["tools"],
+            "prompt": content[-1]["text"],
+            "frames_sent": sum(1 for c in content if c["type"] == "image"),
+            "response_id": getattr(response, "id", None),
+            "request_id": getattr(response, "_request_id", None),
+            "model": getattr(response, "model", None),
+            "stop_reason": getattr(response, "stop_reason", None),
+            "stop_details": jsonable(getattr(response, "stop_details", None)),
+            "usage": jsonable(getattr(response, "usage", None)),
+            "content": jsonable(getattr(response, "content", None)),
+            "notes": self.notes,
+        }
 
     def parse_response(self, response: Any) -> AgentDecision:
         usage = _usage_dict(getattr(response, "usage", None))

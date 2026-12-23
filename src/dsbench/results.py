@@ -1,21 +1,29 @@
 """Writing and reading run directories.
 
 results/<run_id>/
-  run.json              agent, backend, settings, scenario order
+  run.json              agent, backend, settings, scenarios, versions, status
   attempts.jsonl        one AttemptResult per line
-  steps/<scenario>_<n>.jsonl   per-step trajectory
+  steps/<scenario>_<n>.jsonl    per-step trajectory: actions, state, timing, usage
+  traces/<scenario>_<n>.jsonl   what the agent was asked and answered at each step
+  game_events/<scenario>_<n>.jsonl   actions performed and what happened in the game
+  prompts/<id>.json     system prompt and tools, stored once and named by traces
   frames/<scenario>_<n>/<step>.jpg   (only with --save-frames)
+  final_frames/<scenario>_<n>.jpg    the screen when the attempt ended
   summary.json          GauntletScore, written at the end
 
 A campaign run (run.json has "mode": "campaign") instead has:
-  steps/campaign_1.jsonl        per-step trajectory
+  steps/, traces/, game_events/, prompts/ and final_frames/ as above, for "campaign_1"
   events.jsonl                  boss kills and deaths (CampaignEvent per line)
   events/<kind>_<n>.jpg         the frame on screen at each event
   summary.json                  CampaignResult, written at the end
+
+Every JSONL row carries run_id, and scenario_id and attempt where they apply, so
+the files of many runs can be loaded together. docs/data.md describes the fields.
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 from dataclasses import asdict
 from datetime import UTC, datetime
@@ -23,7 +31,8 @@ from pathlib import Path
 from typing import Any, cast
 
 from .scoring import GauntletScore, score_gauntlet
-from .types import AttemptResult, CampaignEvent, CampaignResult, StepRecord
+from .telemetry import SCHEMA_VERSION, environment_info, utc_now
+from .types import AttemptResult, CampaignEvent, CampaignResult, GameEvent, StepRecord
 
 
 def new_run_id(agent_label: str) -> str:
@@ -38,49 +47,117 @@ class RunRecorder:
     ):
         self.dir = Path(root) / run_id
         self.dir.mkdir(parents=True, exist_ok=False)
-        (self.dir / "steps").mkdir()
+        self.run_id = run_id
         self.save_frames = save_frames
-        self.meta = meta | {"run_id": run_id, "started_at": datetime.now(UTC).isoformat()}
+        self.meta = meta | {
+            "run_id": run_id,
+            "schema_version": SCHEMA_VERSION,
+            "started_at": utc_now(),
+            "status": "running",
+            "environment": environment_info(),
+        }
         self._write_json("run.json", self.meta)
 
     def _write_json(self, name: str, data: Any) -> None:
         (self.dir / name).write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
-    def save_frame(self, scenario_id: str, attempt: int, step: int, jpeg: bytes | None) -> None:
+    def _append(self, name: str, rows: list[dict[str, Any]]) -> None:
+        path = self.dir / name
+        path.parent.mkdir(exist_ok=True)
+        with path.open("a", encoding="utf-8") as f:
+            f.writelines(
+                json.dumps({"run_id": self.run_id} | row, default=str) + "\n" for row in rows
+            )
+
+    def _write_bytes(self, name: str, data: bytes) -> str:
+        path = self.dir / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return name
+
+    def save_frame(
+        self, scenario_id: str, attempt: int, step: int, jpeg: bytes | None
+    ) -> str | None:
+        """Save a step's screenshot if frames are wanted; returns its path in the run."""
         if not (self.save_frames and jpeg):
-            return
-        d = self.dir / "frames" / f"{scenario_id}_{attempt}"
-        d.mkdir(parents=True, exist_ok=True)
-        (d / f"{step:05d}.jpg").write_bytes(jpeg)
+            return None
+        return self._write_bytes(f"frames/{scenario_id}_{attempt}/{step:05d}.jpg", jpeg)
+
+    def save_final_frame(self, scenario_id: str, attempt: int, jpeg: bytes | None) -> None:
+        """Keep the screen at the end of an attempt (even without --save-frames)."""
+        if jpeg:
+            self._write_bytes(f"final_frames/{scenario_id}_{attempt}.jpg", jpeg)
 
     def record_step(self, scenario_id: str, attempt: int, rec: StepRecord) -> None:
-        with (self.dir / "steps" / f"{scenario_id}_{attempt}.jsonl").open(
-            "a", encoding="utf-8"
-        ) as f:
-            f.write(json.dumps(asdict(rec)) + "\n")
+        row = {"scenario_id": scenario_id, "attempt": attempt} | asdict(rec)
+        self._append(f"steps/{scenario_id}_{attempt}.jsonl", [row])
+
+    def record_trace(
+        self, scenario_id: str, attempt: int, step: int, trace: dict[str, Any]
+    ) -> None:
+        """Log what an agent was asked and answered, with the fixed prompt kept separately."""
+        if not trace:
+            return
+        prompt = {k: trace[k] for k in ("system", "tools") if k in trace}
+        row = {"scenario_id": scenario_id, "attempt": attempt, "step": step}
+        row |= {k: v for k, v in trace.items() if k not in prompt}
+        if prompt:
+            text = json.dumps(prompt, indent=2, default=str) + "\n"
+            row["prompt_id"] = hashlib.sha256(text.encode("utf-8")).hexdigest()[:12]
+            name = f"prompts/{row['prompt_id']}.json"
+            if not (self.dir / name).exists():
+                self._write_bytes(name, text.encode("utf-8"))
+        self._append(f"traces/{scenario_id}_{attempt}.jsonl", [row])
+
+    def record_game_events(
+        self,
+        scenario_id: str,
+        attempt: int,
+        step: int,
+        phase: str,
+        events: list[GameEvent],
+        start: float,
+    ) -> None:
+        """Log backend events, timed from `start` on the backend's clock."""
+        if not events:
+            return
+        rows = [
+            e.data
+            | {
+                "scenario_id": scenario_id,
+                "attempt": attempt,
+                "step": step,
+                "phase": phase,
+                "kind": e.kind,
+                "elapsed_s": round(e.t - start, 3),
+            }
+            for e in events
+        ]
+        self._append(f"game_events/{scenario_id}_{attempt}.jsonl", rows)
 
     def record_attempt(self, result: AttemptResult) -> None:
-        with (self.dir / "attempts.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps(result.to_dict()) + "\n")
+        self._append("attempts.jsonl", [result.to_dict()])
 
     def record_event(self, event: CampaignEvent, frame: bytes | None = None) -> None:
         """Log a campaign event, always keeping its frame (even without --save-frames)."""
         if frame:
-            d = self.dir / "events"
-            d.mkdir(exist_ok=True)
-            name = f"{event.kind}_{event.count:03d}.jpg"
-            (d / name).write_bytes(frame)
-            event.frame = f"events/{name}"
-        with (self.dir / "events.jsonl").open("a", encoding="utf-8") as f:
-            f.write(json.dumps(asdict(event)) + "\n")
+            event.frame = self._write_bytes(f"events/{event.kind}_{event.count:03d}.jpg", frame)
+        self._append("events.jsonl", [asdict(event)])
+
+    def close(self, status: str) -> None:
+        """Note in run.json how the run ended: "finished", "interrupted" or "failed"."""
+        self.meta |= {"status": status, "finished_at": utc_now()}
+        self._write_json("run.json", self.meta)
 
     def finish_campaign(self, result: CampaignResult) -> CampaignResult:
         self._write_json("summary.json", result.to_dict())
+        self.close("finished")
         return result
 
     def finish(self, results: list[AttemptResult]) -> GauntletScore:
         score = score_gauntlet(results, order=cast("list[str] | None", self.meta.get("scenarios")))
         self._write_json("summary.json", score.to_dict())
+        self.close("finished")
         return score
 
 
@@ -101,7 +178,7 @@ def load_events(run_dir: str | Path) -> list[CampaignEvent]:
     if not path.exists():
         return []
     return [
-        CampaignEvent(**json.loads(line))
+        CampaignEvent.from_dict(json.loads(line))
         for line in path.read_text(encoding="utf-8").splitlines()
         if line.strip()
     ]

@@ -14,9 +14,10 @@ import io
 import random
 from collections.abc import Callable
 from functools import partial
+from typing import Any
 
 from ..scenarios import DEFAULT_SCENARIOS, Scenario, load_scenarios
-from ..types import Action, ActionType, Direction, GameState
+from ..types import Action, ActionType, Direction, GameEvent, GameState
 from .mock import ESTUS_HEAL, MOVE_SPEED, PLAYER_HP, STAMINA, TICK, MockBackend
 
 AREA_LENGTH = 30.0  # metres from the bonfire to the fog gate
@@ -51,6 +52,7 @@ class MockCampaignBackend:
         self.kills = 0
         self.deaths = 0
         self.in_fight = False
+        self._events: list[GameEvent] = []
         self._respawn()
 
     def read_state(self) -> GameState:
@@ -78,13 +80,25 @@ class MockCampaignBackend:
         return self.fight.observe() if self.in_fight else self._render()
 
     def act(self, actions: list[Action]) -> None:
-        for a in actions:
+        for i, a in enumerate(actions):
+            if self.in_fight:
+                self._in_fight(partial(self.fight.act, [a]), index=i)
+                continue
+            started = self.t
             if self.finished:
                 self.t += a.duration_ms / 1000
-            elif self.in_fight:
-                self._in_fight(partial(self.fight.act, [a]))
             else:
                 self._explore(a)
+            self._log(
+                "action",
+                started,
+                index=i,
+                **a.to_dict(),
+                took_s=round(self.t - started, 3),
+                player_hp=max(self.hp, 0.0),
+                area=self.area + 1,
+                progress_m=round(self.progress, 1),
+            )
 
     def elapse(self, seconds: float) -> None:
         if self.finished:
@@ -97,10 +111,20 @@ class MockCampaignBackend:
     def now(self) -> float:
         return self.t
 
+    def drain_events(self) -> list[GameEvent]:
+        events, self._events = self._events, []
+        return events
+
+    def describe(self) -> dict[str, Any]:
+        return self.fight.describe() | {"areas": [s.id for s in self.areas]}
+
     def close(self) -> None:
         pass
 
     # -- simulation ------------------------------------------------------------------
+
+    def _log(self, kind: str, t: float, **data: Any) -> None:
+        self._events.append(GameEvent(kind, t, data))
 
     @property
     def finished(self) -> bool:
@@ -115,6 +139,7 @@ class MockCampaignBackend:
 
     def _die(self) -> None:
         self.deaths += 1
+        self._log("died", self.t, area=self.area + 1, in_fight=self.in_fight)
         self._respawn()
 
     def _pass(self, seconds: float, moving: bool) -> None:
@@ -124,6 +149,7 @@ class MockCampaignBackend:
             rate = ENEMY_HIT_RATE * (1.0 if moving else 0.5)
             if self.rng.random() < rate * TICK:
                 self.hp -= ENEMY_DAMAGE
+                self._log("enemy_hit", self.t, damage=ENEMY_DAMAGE)
                 if self.hp <= 0:
                     self._die()
                     return
@@ -139,7 +165,9 @@ class MockCampaignBackend:
             self._pass(1.5, moving=False)
             if self.estus > 0 and not self.in_fight and self.hp > 0:
                 self.estus -= 1
+                before = self.hp
                 self.hp = min(PLAYER_HP, self.hp + PLAYER_HP * ESTUS_HEAL)
+                self._log("heal", self.t, amount=self.hp - before)
         elif a.type is ActionType.INTERACT and self.progress >= AREA_LENGTH:
             self._enter_fight()
         elif a.type in (ActionType.CAMERA, ActionType.WAIT, ActionType.BLOCK):
@@ -152,14 +180,21 @@ class MockCampaignBackend:
         self.fight.hp = self.hp
         self.fight.estus = self.estus
         self.in_fight = True
+        self._log("fight_started", self.t, boss=self.areas[self.area].id, area=self.area + 1)
 
-    def _in_fight(self, step: Callable[[], None]) -> None:
+    def _in_fight(self, step: Callable[[], None], index: int = 0) -> None:
         before = self.fight.t
         step()
+        offset = self.t - before  # the fight has its own clock
+        for e in self.fight.drain_events():
+            if e.kind == "action":
+                e.data["index"] = index
+            self._events.append(GameEvent(e.kind, e.t + offset, e.data))
         self.t += self.fight.t - before
         state = self.fight.read_state()
         if state.boss_defeated:
             self.kills += 1
+            self._log("boss_defeated", self.t, boss=self.areas[self.area].id)
             self.area += 1
             self.hp, self.estus = state.player_hp, self.fight.estus
             self.progress = 0.0

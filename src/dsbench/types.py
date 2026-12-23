@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from enum import StrEnum
 from typing import Any
 
@@ -195,6 +195,18 @@ class AgentDecision:
     usage: dict[str, Any] = field(default_factory=dict)
     cost_usd: float | None = None
     error: str | None = None
+    # What was asked and answered, for analysis only (written to traces/). A
+    # "system" and "tools" entry is stored once per run rather than every step.
+    trace: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass
+class GameEvent:
+    """Something the backend saw happen between two observations."""
+
+    kind: str  # "action" from every backend; others depend on the backend
+    t: float  # on the backend's clock (`now()`), when it began
+    data: dict[str, Any] = field(default_factory=dict)
 
 
 @dataclass
@@ -209,6 +221,21 @@ class StepRecord:
     error: str | None = None
     usage: dict[str, Any] = field(default_factory=dict)
     cost_usd: float | None = None
+    recorded_at: str = ""  # UTC wall-clock time at the end of the step
+    decided_at_s: float = 0.0  # game clock, like elapsed_s: when the agent had answered
+    acted_at_s: float = 0.0  # game clock: when the actions had finished
+    observe_s: float = 0.0  # wall-clock time taken to capture the screen
+    act_s: float = 0.0  # wall-clock time taken to perform the actions
+    state_before: dict[str, Any] = field(default_factory=dict)  # what the agent decided from
+    state_after: dict[str, Any] = field(default_factory=dict)
+    frame: str | None = None  # frame file relative to the run (with --save-frames)
+    frame_bytes: int = 0
+
+
+def _known(cls: type[Any], data: dict[str, Any]) -> dict[str, Any]:
+    """Only the keys that are fields of `cls`, so rows may carry extra columns."""
+    names = {f.name for f in fields(cls)}
+    return {k: v for k, v in data.items() if k in names}
 
 
 @dataclass
@@ -220,6 +247,10 @@ class CampaignEvent:
     elapsed_s: float
     count: int  # running total of this kind, including this one
     frame: str | None = None  # frame file saved with the event, relative to the run
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> CampaignEvent:
+        return cls(**_known(cls, data))
 
 
 @dataclass
@@ -237,6 +268,7 @@ class AttemptResult:
     cost_usd: float | None = None
     invalid_steps: int = 0
     error: str | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)  # see telemetry.Metrics
 
     @property
     def won(self) -> bool:
@@ -249,8 +281,7 @@ class AttemptResult:
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> AttemptResult:
-        data = {k: v for k, v in data.items() if k != "won"}
-        return cls(**data)
+        return cls(**_known(cls, data))
 
 
 @dataclass
@@ -270,10 +301,11 @@ class CampaignResult:
     cost_usd: float | None = None
     invalid_steps: int = 0
     error: str | None = None
+    metrics: dict[str, Any] = field(default_factory=dict)  # see telemetry.Metrics
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> CampaignResult:
-        return cls(**data)
+        return cls(**_known(cls, data))
