@@ -2,10 +2,11 @@ from types import SimpleNamespace
 
 import pytest
 
+from dsbench.agents.base import DecisionTimeout
 from dsbench.agents.claude import ACT_TOOL, FALLBACK_BETA, ClaudeAgent, estimate_cost
 from dsbench.backends.mock import MockBackend
 from dsbench.runner import run_attempt
-from dsbench.types import ActionType, GameState, Observation
+from dsbench.types import ActionType, Frame, GameState, Observation
 
 
 class FakeClient:
@@ -56,8 +57,9 @@ def test_request_shape(easy):
     )
     agent = ClaudeAgent(client=client, frames_in_context=2)
     agent.reset(easy)
-    for i in range(3):
-        decision = agent.act(obs(i + 1, frame=bytes([0xFF, 0xD8, i])))
+    o = obs()
+    o.motion_frames = [Frame(b"older", 0.4), Frame(b"newer", 0.2)]
+    decision = agent.act(o)
     req = client.calls[-1]
     assert req["model"] == "claude-opus-5-5"
     assert req["thinking"] == {"type": "adaptive"}
@@ -69,7 +71,8 @@ def test_request_shape(easy):
     assert req["betas"] == [FALLBACK_BETA]
     assert req["fallbacks"] == "default"
     content = req["messages"][0]["content"]
-    assert sum(1 for c in content if c["type"] == "image") == 2  # rolling window
+    assert sum(1 for c in content if c["type"] == "image") == 2  # frames_in_context
+    assert [c["text"] for c in content[::2]][:2] == ["Screen 0.2s earlier:", "Current screen:"]
     assert "Easy Boss" in content[-1]["text"]
     assert "Player HP: 100%" in content[-1]["text"]
     assert decision.actions[0].type is ActionType.LIGHT_ATTACK
@@ -157,3 +160,38 @@ def test_missing_api_key_fails_fast(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_AUTH_TOKEN", raising=False)
     with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
         ClaudeAgent()
+
+
+def test_slow_reply_is_a_timeout_not_an_invalid_step(easy):
+    import anthropic
+
+    class Slow(FakeClient):
+        def _create(self, **kwargs):
+            raise anthropic.APITimeoutError(request=None)
+
+    agent = ClaudeAgent(client=Slow([None]), decision_timeout_s=3)
+    agent._timeouts = (anthropic.APITimeoutError,)
+    agent.reset(easy)
+    with pytest.raises(DecisionTimeout, match="3s"):
+        agent.act(obs())
+    easy.time_limit_s = 2
+    r = run_attempt(MockBackend(render_frames=False), agent, easy, 1)
+    assert r.timeout_steps > 0
+    assert r.invalid_steps == 0
+
+
+def test_real_client_has_a_deadline_and_no_retries(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    agent = ClaudeAgent(decision_timeout_s=4)
+    assert agent.client.timeout == 4
+    assert agent.client.max_retries == 0
+    assert agent.describe()["decision_timeout_s"] == 4
+
+
+def test_current_models_are_priced_and_fallback_models_still_cost():
+    for model in ("claude-opus-5-6", "claude-sonnet-5-6"):
+        assert estimate_cost(model, {"input_tokens": 1_000_000})
+    response = tool_response(
+        [{"type": "wait", "direction": "none", "duration_ms": 200}], model="some-fallback"
+    )
+    assert ClaudeAgent(client=FakeClient([response])).parse_response(response).cost_usd > 0

@@ -4,10 +4,11 @@ from __future__ import annotations
 
 from typing import Any
 
-from .base import Agent
+from .base import DEFAULT_DECISION_TIMEOUT_S, Agent
 
 
 def make_agent(name: str, **kwargs: Any) -> Agent:
+    timeout_s = kwargs.get("decision_timeout_s") or DEFAULT_DECISION_TIMEOUT_S
     if name == "random":
         from .random_agent import RandomAgent
 
@@ -24,6 +25,7 @@ def make_agent(name: str, **kwargs: Any) -> Agent:
             effort=kwargs.get("effort") or "low",
             frames_in_context=kwargs.get("frames_in_context", 2),
             use_fallbacks=kwargs.get("use_fallbacks", True),
+            decision_timeout_s=timeout_s,
             thinking_summaries=kwargs.get("thinking_summaries", False),
         )
     if name == "openrouter":
@@ -33,6 +35,7 @@ def make_agent(name: str, **kwargs: Any) -> Agent:
             model=kwargs.get("model") or "",
             effort=kwargs.get("effort"),
             frames_in_context=kwargs.get("frames_in_context", 2),
+            decision_timeout_s=timeout_s,
         )
     raise ValueError(f"unknown agent {name!r}")
 

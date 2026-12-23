@@ -245,16 +245,19 @@ def live_view(run: Run, steps_by_attempt: dict[str, list[Row]]) -> Live:
 
 def leaderboard(runs: list[Run]) -> list[Row]:
     scored = sorted(
-        ((r, r.score()) for r in runs), key=lambda x: (-x[1].bosses_beaten, -x[1].score)
+        ((r, r.score()) for r in runs), key=lambda x: (-x[1].pass_at_1, -x[1].mean_damage)
     )
     return [
         {
             "Run": r.name,
+            "pass@1": s.pass_at_1,
+            "Mean damage": s.mean_damage,
             "Bosses beaten": f"{s.bosses_beaten}/{s.bosses_total}",
             "Score": s.score,
-            "Attempts won": f"{sum(b.wins for b in s.bosses)}/{len(r.attempts)}",
-            "Mean damage": s.mean_damage,
+            "Attempts won": f"{sum(b.wins for b in s.bosses)}/{s.attempts}",
+            "Errors": s.errors,
             "Latency p50 (s)": s.latency_p50_s,
+            "Timeouts": s.timeout_steps,
             "Invalid steps": s.invalid_steps,
             "Cost ($)": s.total_cost_usd,
             "Frames": r.meta.get("agent", {}).get("frames_in_context"),
@@ -269,7 +272,9 @@ def boss_grid(runs: list[Run]) -> list[Row]:
     rows = []
     for run in runs:
         for b in run.score().bosses:
-            tries = [a for a in run.attempts if a.scenario_id == b.scenario_id]
+            tries = [
+                a for a in run.attempts if a.scenario_id == b.scenario_id and a.outcome != "error"
+            ]
             rows.append(
                 {
                     "run": run.name,
@@ -300,6 +305,7 @@ def attempt_rows(runs: list[Run]) -> list[Row]:
         }
         for run in runs
         for a in run.attempts
+        if a.outcome != "error"  # a harness error says nothing about the agent
     ]
 
 

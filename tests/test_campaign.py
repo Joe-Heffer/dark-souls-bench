@@ -120,6 +120,29 @@ def test_cost_cap_stops_the_run():
     assert result.cost_usd == pytest.approx(1.2)
 
 
+def test_cost_cap_needs_a_known_price():
+    agent = ClaudeAgent(model="claude-unknown", client=object())
+    backend = MockCampaignBackend(render_frames=False)
+    with pytest.raises(ValueError, match="claude-unknown"):
+        run_campaign(backend, agent, budget_s=10, max_cost_usd=1.0)
+
+
+def test_cli_refuses_an_unpriced_cap(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    args = ["campaign", "--agent", "claude", "--model", "claude-unknown", "--max-cost", "1"]
+    with pytest.raises(SystemExit, match="no price is known"):
+        main([*args, "--out", str(tmp_path / "out")])
+    assert not (tmp_path / "out").exists()
+
+
+def test_death_drops_the_remaining_actions():
+    backend = MockCampaignBackend(render_frames=False)
+    backend.hp = 10
+    backend.rng.random = lambda: 0.0  # every tick is a hit
+    report = backend.act([Action.make("wait", duration_ms=500)] * 3)
+    assert (report.performed, report.interrupted) == (1, "died")
+
+
 def test_agent_errors_cost_a_step_not_the_run():
     class Broken:
         name = "broken"

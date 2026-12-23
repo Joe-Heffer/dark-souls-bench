@@ -16,6 +16,7 @@ from dsbench.cli import main
 from dsbench.dashboard import data
 from dsbench.results import RunRecorder
 from dsbench.runner import run_campaign, run_gauntlet
+from dsbench.types import AttemptResult
 
 APP = Path(dashboard.__file__).with_name("app.py")
 
@@ -140,6 +141,17 @@ def test_comparison_rows(tmp_path, easy):
         if e["kind"] == "boss_attack"
     )
     assert sum(p["damage"] for p in phases) == pytest.approx(taken / 2)
+
+
+def test_comparison_rows_leave_out_harness_errors(tmp_path):
+    rec = RunRecorder(tmp_path, "run1", {"scenarios": ["a"], "attempts_per_boss": 2})
+    rec.record_attempt(AttemptResult("a", 1, "won", 1.0, 10.0, 5, 0.1, 0.2))
+    rec.record_attempt(AttemptResult("a", 2, "error", 0.0, 1.0, 1, 0.0, 0.0))
+    (run,), _ = data.load_runs(tmp_path)
+    (row,) = data.leaderboard([run])
+    assert (row["pass@1"], row["Attempts won"], row["Errors"]) == (1.0, "1/1", 1)
+    assert data.boss_grid([run])[0]["each"] == "100%"
+    assert [a["outcome"] for a in data.attempt_rows([run])] == ["won"]
 
 
 def test_reply_text():

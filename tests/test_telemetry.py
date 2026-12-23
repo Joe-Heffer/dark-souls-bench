@@ -82,7 +82,7 @@ def test_attempt_records_steps_events_and_metrics(tmp_path, easy):
     assert result.won
     assert m["damage_dealt"] == pytest.approx(1.0)
     assert m["game_events"]["action"] == len(actions)
-    assert m["actions_total"] == sum(len(s["actions"]) for s in steps)
+    assert m["actions_total"] == len(actions) == sum(s["performed"] for s in steps)
     assert (run / "final_frames" / "easy_1.jpg").exists()
     assert load_run(run)[1] == [result]
 
@@ -166,6 +166,7 @@ def test_openrouter_trace(easy):
         time_limit_s=9.0,
         state=backend.read_state(),
         frame_jpeg=b"jpeg",
+        motion_frames=[],
         history=[],
         show_hud=True,
     )

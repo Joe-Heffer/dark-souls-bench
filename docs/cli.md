@@ -28,7 +28,7 @@ uv run dsbench run --backend dsr --agent claude --effort low
 | `--backend` | `mock` | `mock` (simulator) or `dsr` (real game). |
 | `--scenarios` | `scenarios/gauntlet.yaml` | Path to scenarios YAML. |
 | `--only ID ...` | all | Run only the listed scenario ids. |
-| `--attempts N` | `3` | Attempts per boss (`k` in pass@k). |
+| `--attempts N` | `3` | Attempts per boss (`k` in pass@k). Use 10 or more for results you publish. |
 | `--max-steps N` | `2000` | Maximum steps per attempt. |
 | `--out DIR` | `results` | Directory for run outputs. |
 | `--seed N` | `0` | Random seed (used by simulator and random agent). |
@@ -37,7 +37,8 @@ uv run dsbench run --backend dsr --agent claude --effort low
 | `--no-simulated-latency` | off | Simulator only: freeze the simulation while the agent thinks. |
 | `--model ID` | agent default | Model id for model-backed agents (required for `openrouter`, e.g. `anthropic/claude-sonnet-5.6`). |
 | `--effort LEVEL` | unset | `low`, `medium`, `high`, `xhigh` or `max`. |
-| `--frames N` | `2` | Screenshots sent per request for model agents. |
+| `--frames N` | `2` | Screenshots sent per request for model agents: the current one, and others about 0.2 s apart before it. |
+| `--decision-timeout DURATION` | `10s` | Give up on a model reply after this long and wait instead. |
 | `--no-fallbacks` | off | Disable refusal fallbacks. |
 | `--thinking-summaries` | off | `claude` only: record summaries of the model's thinking in `traces/`. May add latency. |
 | `--dsr-config PATH` | built-in | YAML overriding `src/dsbench/backends/dsr/config.yaml`. |
@@ -53,12 +54,12 @@ uv run dsbench campaign --agent scripted --budget 30m
 uv run dsbench campaign --backend dsr --agent claude --model claude-haiku-5-5 --budget 2h --max-cost 20
 ```
 
-Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--no-fallbacks`, `--thinking-summaries` and `--dsr-config` options as `dsbench run`, plus:
+Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--decision-timeout`, `--no-fallbacks`, `--thinking-summaries` and `--dsr-config` options as `dsbench run`, plus:
 
 | Option | Default | Effect |
 |---|---|---|
 | `--budget DURATION` | `2h` | Time budget (`90`, `90s`, `10m`, `2h`, `1h30m`). |
-| `--max-cost USD` | unset | Stop once estimated API spend reaches this amount. |
+| `--max-cost USD` | unset | Stop once estimated API spend reaches this amount. Refused if the model's price is not known. Replies that time out may still be billed, but their cost is not known and not counted. |
 
 ## `dsbench report`
 

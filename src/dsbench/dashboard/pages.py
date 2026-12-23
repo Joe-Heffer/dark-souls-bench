@@ -187,10 +187,12 @@ def _compare_gauntlets(runs: list[data.Run]) -> None:
     percent = st.column_config.NumberColumn(format="percent")
 
     st.subheader("Leaderboard")
-    st.dataframe(board, hide_index=True, width="stretch", column_config={"Mean damage": percent})
+    rates = {"pass@1": percent, "Mean damage": percent}
+    st.dataframe(board, hide_index=True, width="stretch", column_config=rates)
     st.caption(
-        "Each boss gets only a few attempts, so small differences between runs are mostly "
-        "chance. Times are UTC."
+        "Ranked by pass@1, then mean damage. Attempts that ended in a harness error are "
+        "left out of every rate. Each boss gets only a few attempts, so small differences "
+        "between runs are mostly chance. Times are UTC."
     )
 
     st.subheader("Bosses")
@@ -202,7 +204,7 @@ def _compare_gauntlets(runs: list[data.Run]) -> None:
     st.subheader("Latency and damage")
     attempts = data.attempt_rows(runs)
     st.altair_chart(charts.latency_damage_chart(attempts, theme))
-    st.caption("Each dot is one attempt.")
+    st.caption("Each dot is one attempt. Harness errors are left out.")
     with st.expander("All attempts as a table"):
         st.dataframe(attempts, hide_index=True, width="stretch", column_config={"damage": percent})
 

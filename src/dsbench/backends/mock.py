@@ -11,11 +11,23 @@ from __future__ import annotations
 
 import io
 import random
+from collections import deque
 from dataclasses import dataclass
 from typing import Any
 
 from ..scenarios import MockParams, Scenario
-from ..types import CAMPAIGN_ONLY, Action, ActionType, Direction, GameEvent, GameState
+from ..types import (
+    CAMPAIGN_ONLY,
+    HIT_INTERRUPT_FRACTION,
+    Action,
+    ActionType,
+    ActReport,
+    Direction,
+    Frame,
+    GameEvent,
+    GameState,
+)
+from .base import pick_motion
 
 TICK = 0.05
 
@@ -42,9 +54,23 @@ BLOCK_STAMINA_PER_HIT = 40.0
 BLOCK_DAMAGE = 0.1
 RIPOSTE_MULT = 3.0
 STUN_S = 2.0
+SNAPSHOTS = 100  # ticks of recent state kept for motion frames
 
 _FORWARDISH = {Direction.FORWARD, Direction.FORWARD_LEFT, Direction.FORWARD_RIGHT}
 _BACKISH = {Direction.BACK, Direction.BACK_LEFT, Direction.BACK_RIGHT}
+
+
+@dataclass(frozen=True)
+class _Snapshot:
+    """What a frame shows, so that earlier frames are only rendered if asked for."""
+
+    t: float
+    hp: float
+    stamina: float
+    dist: float
+    locked_on: bool
+    boss_hp: float
+    phase: str
 
 
 @dataclass
@@ -83,6 +109,8 @@ class MockBackend:
         self._parry_open = False
         self._riposte_ready = False
         self._hits_on_player = 0
+        self._hp_ref: float | None = None  # highest HP since `act` began
+        self._snapshots: deque[_Snapshot] = deque(maxlen=SNAPSHOTS)
         self._events = []
 
     def read_state(self) -> GameState:
@@ -103,27 +131,43 @@ class MockBackend:
     def observe(self) -> bytes | None:
         if not self.render_frames:
             return None
-        return self._render()
+        return self._render(self._snapshot())
 
-    def act(self, actions: list[Action]) -> None:
-        for i, action in enumerate(actions):
-            if self._over:
-                return
-            started = self.t
-            self._do(action)
-            self._log(
-                "action",
-                started,
-                index=i,
-                **action.to_dict(),
-                took_s=round(self.t - started, 3),
-                player_hp=max(self.hp, 0.0),
-                player_stamina=round(self.stamina, 1),
-                boss_hp=max(self.boss.hp, 0.0),
-                distance=round(self.dist, 2),
-                locked_on=self.locked_on,
-                boss_phase=self.boss.phase,
-            )
+    def motion_frames(self, count: int) -> list[Frame]:
+        if not self.render_frames:
+            return []
+        shots = list(self._snapshots)
+        return [
+            Frame(self._render(shots[i]), round(self.t - shots[i].t, 3))
+            for i in pick_motion([s.t for s in shots], self.t, count)
+        ]
+
+    def act(self, actions: list[Action]) -> ActReport:
+        self._hp_ref = self.hp
+        performed = 0
+        try:
+            for i, action in enumerate(actions):
+                if self._stopped:
+                    break
+                performed += 1
+                started = self.t
+                self._do(action)
+                self._log(
+                    "action",
+                    started,
+                    index=i,
+                    **action.to_dict(),
+                    took_s=round(self.t - started, 3),
+                    player_hp=max(self.hp, 0.0),
+                    player_stamina=round(self.stamina, 1),
+                    boss_hp=max(self.boss.hp, 0.0),
+                    distance=round(self.dist, 2),
+                    locked_on=self.locked_on,
+                    boss_phase=self.boss.phase,
+                )
+            return ActReport(performed, self._stopped)
+        finally:
+            self._hp_ref = None
 
     def elapse(self, seconds: float) -> None:
         self._idle(seconds)
@@ -152,6 +196,30 @@ class MockBackend:
     def _over(self) -> bool:
         return self.hp <= 0 or self.boss.hp <= 0
 
+    @property
+    def _stopped(self) -> str | None:
+        """Why the current actions should be cut short, if they should."""
+        if self.boss.hp <= 0:
+            return "boss_defeated"
+        if self.hp <= 0:
+            return "died"
+        if self._hp_ref is not None:
+            self._hp_ref = max(self._hp_ref, self.hp)
+            if self._hp_ref - self.hp >= HIT_INTERRUPT_FRACTION * PLAYER_HP:
+                return "hit"
+        return None
+
+    def _snapshot(self) -> _Snapshot:
+        return _Snapshot(
+            self.t,
+            self.hp,
+            self.stamina,
+            self.dist,
+            self.locked_on,
+            self.boss.hp,
+            self.boss.phase,
+        )
+
     def _log(self, kind: str, t: float, **data: Any) -> None:
         self._events.append(GameEvent(kind, t, data))
 
@@ -162,7 +230,7 @@ class MockBackend:
 
     def _idle(self, seconds: float) -> None:
         for _ in range(round(seconds / TICK)):
-            if self._over:
+            if self._stopped:
                 return
             self._tick(regen=True)
 
@@ -171,6 +239,7 @@ class MockBackend:
         if regen:
             self.stamina = min(STAMINA, self.stamina + STAMINA_REGEN * TICK)
         self._boss_tick()
+        self._snapshots.append(self._snapshot())
 
     def _boss_tick(self) -> None:
         b, p = self.boss, self._params
@@ -230,7 +299,7 @@ class MockBackend:
         elif a.type is ActionType.MOVE:
             step = MOVE_SPEED * TICK
             for _ in range(round(dur / TICK)):
-                if self._over:
+                if self._stopped:
                     break
                 if a.direction in _FORWARDISH:
                     self.dist = max(0.8, self.dist - step)
@@ -240,7 +309,7 @@ class MockBackend:
         elif a.type is ActionType.BLOCK:
             self._blocking = True
             for _ in range(round(dur / TICK)):
-                if self._over:
+                if self._stopped:
                     break
                 self._tick(regen=False)
                 self.stamina = min(STAMINA, self.stamina + STAMINA_REGEN * 0.3 * TICK)
@@ -316,7 +385,7 @@ class MockBackend:
 
     # -- rendering -------------------------------------------------------------------
 
-    def _render(self) -> bytes:
+    def _render(self, s: _Snapshot) -> bytes:
         from PIL import Image, ImageDraw
 
         w, h = 480, 270
@@ -324,27 +393,25 @@ class MockBackend:
         d = ImageDraw.Draw(img)
         # player HP and stamina bars (top left, as in the game)
         d.rectangle([16, 12, 16 + 180, 20], outline=(80, 80, 80))
-        d.rectangle([16, 12, 16 + int(180 * max(self.hp, 0) / PLAYER_HP), 20], fill=(170, 20, 20))
-        d.rectangle(
-            [16, 24, 16 + int(140 * max(self.stamina, 0) / STAMINA), 30], fill=(40, 150, 40)
-        )
+        d.rectangle([16, 12, 16 + int(180 * max(s.hp, 0) / PLAYER_HP), 20], fill=(170, 20, 20))
+        d.rectangle([16, 24, 16 + int(140 * max(s.stamina, 0) / STAMINA), 30], fill=(40, 150, 40))
         # boss HP bar (bottom centre)
         bw = 320
         x0 = (w - bw) // 2
         d.rectangle([x0, h - 28, x0 + bw, h - 20], outline=(80, 80, 80))
-        frac = max(self.boss.hp, 0) / self._params.boss_hp
+        frac = max(s.boss_hp, 0) / self._params.boss_hp
         d.rectangle([x0, h - 28, x0 + int(bw * frac), h - 20], fill=(150, 20, 20))
         d.text((x0, h - 42), self.scenario.name if self.scenario else "", fill=(220, 220, 220))
         # figures: player on the left, boss at a distance
         ground = h - 70
         px = 120
-        bx = px + int(self.dist * 30)
+        bx = px + int(s.dist * 30)
         d.rectangle([px - 6, ground - 30, px + 6, ground], fill=(200, 200, 210))
         colour = {"idle": (120, 60, 60), "windup": (255, 120, 0), "stunned": (90, 90, 200)}
-        d.rectangle([bx - 18, ground - 70, bx + 18, ground], fill=colour[self.boss.phase])
-        if self.boss.phase == "windup":
+        d.rectangle([bx - 18, ground - 70, bx + 18, ground], fill=colour[s.phase])
+        if s.phase == "windup":
             d.text((bx - 20, ground - 90), "!!", fill=(255, 200, 0))
-        if self.locked_on:
+        if s.locked_on:
             d.ellipse([bx - 4, ground - 40, bx + 4, ground - 32], fill=(255, 255, 255))
         buf = io.BytesIO()
         img.save(buf, format="JPEG", quality=80)
