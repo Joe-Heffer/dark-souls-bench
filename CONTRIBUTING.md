@@ -9,7 +9,7 @@ You need Python 3.11 or later and [uv](https://docs.astral.sh/uv/).
 ```bash
 git clone https://github.com/Joe-Heffer/dark-souls-bench
 cd dark-souls-bench
-make install        # uv sync --extra claude, plus pre-commit hooks
+make install        # uv sync --extra claude --extra dashboard, plus pre-commit hooks
 ```
 
 ## Everyday commands

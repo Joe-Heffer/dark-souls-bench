@@ -16,7 +16,7 @@ def agent_label(meta: dict[str, Any]) -> str:
     agent = meta.get("agent", {})
     label = agent.get("agent", "?")
     if agent.get("model"):
-        label = f"{agent['model']} ({agent.get('effort', '?')} effort)"
+        label = f"{agent['model']} ({agent.get('effort') or 'default'} effort)"
     if not meta.get("show_hud", True):
         label += ", no HUD"
     return str(label)

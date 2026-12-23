@@ -165,6 +165,10 @@ class GameState:
     def boss_hp_fraction(self) -> float:
         return self.boss_hp / self.boss_hp_max if self.boss_hp_max else 0.0
 
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> GameState:
+        return cls(**_known(cls, data))
+
     def hud_text(self) -> str:
         lines = [f"Player HP: {self.player_hp_fraction:.0%}"]
         if self.player_stamina is not None and self.player_stamina_max:

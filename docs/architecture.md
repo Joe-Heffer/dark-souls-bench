@@ -9,6 +9,7 @@ src/dsbench/
   results.py         run recording (JSONL, metadata, optional frames)
   telemetry.py       per-attempt metrics, environment details, trace helpers
   report.py          Markdown leaderboard generation
+  dashboard/         local web dashboard (Streamlit, optional extra)
   scenarios.py       YAML scenario loader
   types.py           observations, actions and parsing
   cli.py             command-line entry point (`dsbench`)
@@ -44,7 +45,7 @@ See [`data.md`](data.md) for everything a run records and how to load it, and [`
 ## Development
 
 ```bash
-make install   # install dependencies (uv sync --extra claude) and pre-commit hooks
+make install   # install dependencies (uv sync --extra claude --extra dashboard) and pre-commit hooks
 make check     # ruff lint/format check, strict mypy, pytest with coverage
 ```
 

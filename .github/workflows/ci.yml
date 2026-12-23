@@ -25,7 +25,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-      - run: uv sync --extra claude
+      - run: uv sync --extra claude --extra dashboard
       - run: uv run ruff check .
       - run: uv run ruff format --check .
       - run: uv run mypy
@@ -72,7 +72,7 @@ jobs:
         with:
           enable-cache: true
           python-version: ${{ matrix.python }}
-      - run: uv sync --extra claude
+      - run: uv sync --extra claude --extra dashboard
       - run: uv run pytest --cov --cov-report=xml --cov-report=term-missing
       - uses: actions/upload-artifact@v7
         if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'

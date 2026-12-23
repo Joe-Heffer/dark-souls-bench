@@ -9,6 +9,7 @@ The command-line tool is `dsbench`, run via `uv run dsbench <command>`. Pass `-v
 | `dsbench run` | Run an agent through the boss gauntlet. |
 | `dsbench campaign` | Play from New Game for a time budget. |
 | `dsbench report` | Build a Markdown leaderboard from a results directory. |
+| `dsbench dashboard` | Watch runs and compare results in a browser. |
 | `dsbench calibrate` | Check screen regions against the running game. |
 
 ## `dsbench run`
@@ -71,6 +72,20 @@ uv run dsbench report results -o results/REPORT.md
 |---|---|---|
 | `results` | `results` | Results directory to summarise. |
 | `-o`, `--output PATH` | stdout | Write the report to a file instead of printing it. |
+
+## `dsbench dashboard`
+
+Serves a local web page over a results folder until stopped with Ctrl+C. Needs the `dashboard` extra. See [`dashboard.md`](dashboard.md).
+
+```bash
+uv run dsbench dashboard results
+```
+
+| Argument / option | Default | Effect |
+|---|---|---|
+| `results` | `results` | Results directory to show. |
+| `--host ADDRESS` | `127.0.0.1` | Address to listen on. `0.0.0.0` lets other devices connect. |
+| `--port N` | `8501` | Port to listen on. |
 
 ## `dsbench calibrate`
 
