@@ -31,6 +31,7 @@ windows = [
     "pywin32>=306; sys_platform == 'win32'",
 ]
 linux = ["evdev>=1.7; sys_platform == 'linux'"]
+dashboard = ["altair>=5.5", "streamlit>=1.50"]
 
 [project.urls]
 Homepage = "https://github.com/Joe-Heffer/dark-souls-bench"
@@ -79,7 +80,7 @@ strict = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["evdev.*", "pymem.*", "vgamepad.*", "mss.*", "win32gui", "win32con", "win32api", "win32process"]
+module = ["evdev.*", "pymem.*", "vgamepad.*", "mss.*", "win32gui", "win32con", "win32api", "win32process", "pandas"]
 ignore_missing_imports = true
 
 [tool.coverage.run]

@@ -14,6 +14,7 @@ Python 3.11+ package (`dsbench`) managed with uv. An evaluation harness that has
 * `src/dsbench/`: `runner.py`, `scoring.py`, `results.py`, `telemetry.py`, `report.py`, `cli.py`.
 * `src/dsbench/agents/`: `claude.py`, `scripted.py`, `random_agent.py`.
 * `src/dsbench/backends/`: `mock.py` (simulator) and `dsr/` (real game, Windows only).
+* `src/dsbench/dashboard/`: Streamlit dashboard (`dashboard` extra). Only `data.py` reads files, and it must never block the harness from writing.
 * `scenarios/gauntlet.yaml`: the ten bosses. `docs/methodology.md` has the scoring rules and `docs/data.md` the recorded fields.
 
 ## Conventions

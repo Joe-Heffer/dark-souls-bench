@@ -1,7 +1,7 @@
 .PHONY: install lint format typecheck test cov smoke build check
 
 install:
-	uv sync --extra claude
+	uv sync --extra claude --extra dashboard
 	uv run pre-commit install
 
 lint:

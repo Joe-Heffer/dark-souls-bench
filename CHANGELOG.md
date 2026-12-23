@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+* `dsbench dashboard` (`dashboard` extra): a local web page for watching a run as it happens, comparing finished runs and stepping through attempts.
 * 95% intervals: Wilson for pass@1 (per boss and overall) and bootstrap for mean damage.
 * `--decision-timeout` (default 10 s): a slow model reply becomes a `wait`, counted under timeouts. Requests are no longer retried; before, one could block a fight for up to 10 minutes.
 * Much fuller run recording for dashboards and analysis, described in `docs/data.md`: game state before and after each step, step timing, timed game events (`game_events/`), full model prompts and replies (`traces/`, `prompts/`), per-attempt `metrics`, the final screen of each attempt, and settings, versions and run status in `run.json`. Every JSONL row carries its run id.
@@ -34,6 +35,8 @@ All notable changes are recorded here. The format follows
 * Wider ruff rule set (`SIM`, `RUF`, `PT`, `C4`, `PTH`).
 
 ### Fixed
+* `dsbench report` no longer scores and ranks unfinished runs, which counted bosses they had not reached as zero. They are listed separately with their status and progress.
+* `dsbench report` ranks simulator and real-game runs in separate tables.
 * `campaign --max-cost` never triggered for models without a known price, including `claude-opus-5-6` and `claude-sonnet-5-6`. Those two are now priced, and a cap on an unpriced model is refused before the run starts.
 * Attempts that ended in a harness error counted as losses. They are now reported separately and not scored.
 * Real game: the agent no longer gets screenshots of the desktop when another window or workspace is in front. Linux captures the game window itself (`grim` 1.5+); otherwise the screen is only captured while the game has focus.

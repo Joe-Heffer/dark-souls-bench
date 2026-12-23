@@ -62,7 +62,9 @@ If a model call raises, the row has `exception` and `message` (and `status_code`
 
 ## Loading the data
 
-[DuckDB](https://duckdb.org) reads the files directly. Where damage came from while the agent was thinking or acting:
+[`dsbench dashboard`](dashboard.md) covers the common views. For your own queries:
+
+[DuckDB](https://duckdb.org) reads the files directly. On Windows, query finished runs only: whether it can block the harness from writing to a file it is reading has not been tested. Where damage came from while the agent was thinking or acting:
 
 ```sql
 SELECT run_id, phase, outcome, count(*) AS attacks, sum(damage) AS damage

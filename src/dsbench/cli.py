@@ -1,4 +1,4 @@
-"""Command-line entry point: `dsbench run`, `campaign`, `report` and `calibrate`."""
+"""Command-line entry point: `dsbench run`, `campaign`, `report`, `dashboard` and `calibrate`."""
 
 from __future__ import annotations
 
@@ -14,6 +14,7 @@ from pathlib import Path
 from .agents import make_agent
 from .agents.base import DEFAULT_DECISION_TIMEOUT_S, require_known_cost
 from .backends import make_backend, make_campaign_backend
+from .dashboard import launch
 from .report import build_report
 from .results import RunRecorder, new_run_id
 from .runner import run_campaign, run_gauntlet
@@ -225,6 +226,10 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_dashboard(args: argparse.Namespace) -> int:
+    return launch(args.results, host=args.host, port=args.port)
+
+
 def cmd_calibrate(args: argparse.Namespace) -> int:
     from .backends.dsr.backend import load_config
     from .backends.dsr.capture import WindowCapture
@@ -334,6 +339,16 @@ def build_parser() -> argparse.ArgumentParser:
     rep.add_argument("results", nargs="?", default="results")
     rep.add_argument("-o", "--output")
     rep.set_defaults(func=cmd_report)
+
+    d = sub.add_parser("dashboard", help="watch runs and compare results in a browser")
+    d.add_argument("results", nargs="?", default="results")
+    d.add_argument(
+        "--host",
+        default="127.0.0.1",
+        help="address to listen on; 0.0.0.0 lets other devices on the network connect",
+    )
+    d.add_argument("--port", type=int, default=8501)
+    d.set_defaults(func=cmd_dashboard)
 
     c = sub.add_parser("calibrate", help="check screen regions against the running game")
     c.add_argument("--dsr-config")
