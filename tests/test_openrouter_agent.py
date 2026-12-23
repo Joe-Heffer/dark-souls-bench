@@ -1,8 +1,11 @@
+import io
 import json
+import urllib.error
 
 import pytest
 
 from dsbench.agents import make_agent
+from dsbench.agents.base import DecisionTimeout
 from dsbench.agents.openrouter import (
     ACT_TOOL,
     OpenRouterAgent,
@@ -12,7 +15,7 @@ from dsbench.agents.openrouter import (
 from dsbench.backends.mock import MockBackend
 from dsbench.cli import main
 from dsbench.runner import run_attempt
-from dsbench.types import ActionType, GameState, Observation
+from dsbench.types import ActionType, Frame, GameState, Observation
 
 
 class FakeClient:
@@ -71,8 +74,9 @@ def test_request_shape(easy):
     client = FakeClient([tool_response(ATTACK)])
     agent = OpenRouterAgent("vendor/model", effort="xhigh", frames_in_context=2, client=client)
     agent.reset(easy)
-    for i in range(3):
-        decision = agent.act(obs(i + 1, frame=bytes([0xFF, 0xD8, i])))
+    o = obs()
+    o.motion_frames = [Frame(b"older", 0.4), Frame(b"newer", 0.2)]
+    decision = agent.act(o)
     req = client.calls[-1]
     assert req["model"] == "vendor/model"
     assert req["tools"] == [ACT_TOOL]
@@ -81,7 +85,7 @@ def test_request_shape(easy):
     assert req["reasoning"] == {"effort": "high"}
     assert req["messages"][0]["role"] == "system"
     content = req["messages"][1]["content"]
-    assert sum(1 for c in content if c["type"] == "image_url") == 2  # rolling window
+    assert sum(1 for c in content if c["type"] == "image_url") == 2  # frames_in_context
     assert content[1]["image_url"]["url"].startswith("data:image/jpeg;base64,")
     assert "Easy Boss" in content[-1]["text"]
     assert decision.actions[0].type is ActionType.LIGHT_ATTACK
@@ -166,24 +170,16 @@ def test_client_needs_key(monkeypatch):
 def test_client_posts_json(monkeypatch):
     seen = {}
 
-    class Resp:
-        def __enter__(self):
-            return self
-
-        def __exit__(self, *args):
-            return None
-
-        def read(self, *args):
-            return b'{"choices": [{"message": {}}]}'
-
     def fake_urlopen(req, timeout):
         seen["url"] = req.full_url
         seen["auth"] = req.get_header("Authorization")
         seen["body"] = json.loads(req.data)
-        return Resp()
+        seen["timeout"] = timeout
+        return io.BytesIO(b'{"choices": [{"message": {}}]}')
 
     monkeypatch.setattr("dsbench.agents.openrouter.urllib.request.urlopen", fake_urlopen)
-    body = OpenRouterClient(api_key="secret").create({"model": "m"})
+    body = OpenRouterClient(api_key="secret", timeout_s=7).create({"model": "m"})
+    assert seen["timeout"] == 7
     assert seen["url"] == "https://openrouter.ai/api/v1/chat/completions"
     assert seen["auth"] == "Bearer secret"
     assert seen["body"] == {"model": "m"}
@@ -264,3 +260,28 @@ def test_cli_fails_before_the_run(monkeypatch, tmp_path):
     with pytest.raises(OpenRouterError, match="did you mean"):
         main(["run", "--agent", "openrouter", "--model", "vendor/modle", "--out", str(tmp_path)])
     assert not any(tmp_path.iterdir())  # no results folder for a run that never started
+
+
+@pytest.mark.parametrize("exc", [TimeoutError(), urllib.error.URLError(TimeoutError())])
+def test_client_timeout(monkeypatch, exc):
+    def fake_urlopen(req, timeout):
+        raise exc
+
+    monkeypatch.setattr("dsbench.agents.openrouter.urllib.request.urlopen", fake_urlopen)
+    with pytest.raises(DecisionTimeout):
+        OpenRouterClient(api_key="k").create({})
+
+
+def test_padded_reply_does_not_outlast_the_deadline(monkeypatch):
+    clock = iter(range(100))
+    monkeypatch.setattr("dsbench.agents.openrouter.time.monotonic", lambda: next(clock))
+
+    class Padded(io.BytesIO):
+        def read1(self, *args):
+            return b" "
+
+    monkeypatch.setattr(
+        "dsbench.agents.openrouter.urllib.request.urlopen", lambda req, timeout: Padded()
+    )
+    with pytest.raises(DecisionTimeout):
+        OpenRouterClient(api_key="k", timeout_s=5).create({})

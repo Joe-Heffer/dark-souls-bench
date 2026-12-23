@@ -136,6 +136,9 @@ def parse_actions(items: Any) -> list[Action]:
     return [Action.from_dict(item) for item in items[:MAX_ACTIONS_PER_STEP]]
 
 
+# Losing this fraction of full health while actions run drops the rest of them.
+HIT_INTERRUPT_FRACTION = 0.15
+
 WAIT = Action(ActionType.WAIT, Direction.NONE, 300)
 
 
@@ -178,6 +181,22 @@ class GameState:
 
 
 @dataclass
+class Frame:
+    """A screenshot from shortly before the current one, to show motion."""
+
+    jpeg: bytes
+    age_s: float  # seconds before the current screenshot
+
+
+@dataclass
+class ActReport:
+    """What a backend did with a step's actions."""
+
+    performed: int  # actions started, including one that was cut short
+    interrupted: str | None = None  # why the rest were dropped: "hit", "died", "boss_defeated"
+
+
+@dataclass
 class Observation:
     step: int
     elapsed_s: float
@@ -186,6 +205,7 @@ class Observation:
     frame_jpeg: bytes | None = None
     history: list[str] = field(default_factory=list)
     show_hud: bool = True
+    motion_frames: list[Frame] = field(default_factory=list)  # oldest first
 
 
 @dataclass
@@ -195,6 +215,7 @@ class AgentDecision:
     usage: dict[str, Any] = field(default_factory=dict)
     cost_usd: float | None = None
     error: str | None = None
+    timed_out: bool = False
     # What was asked and answered, for analysis only (written to traces/). A
     # "system" and "tools" entry is stored once per run rather than every step.
     trace: dict[str, Any] = field(default_factory=dict)
@@ -221,6 +242,9 @@ class StepRecord:
     error: str | None = None
     usage: dict[str, Any] = field(default_factory=dict)
     cost_usd: float | None = None
+    timed_out: bool = False
+    performed: int | None = None  # how many of `actions` were started
+    interrupted: str | None = None
     recorded_at: str = ""  # UTC wall-clock time at the end of the step
     decided_at_s: float = 0.0  # game clock, like elapsed_s: when the agent had answered
     acted_at_s: float = 0.0  # game clock: when the actions had finished
@@ -268,6 +292,8 @@ class AttemptResult:
     cost_usd: float | None = None
     invalid_steps: int = 0
     error: str | None = None
+    timeout_steps: int = 0
+    interrupted_steps: int = 0
     metrics: dict[str, Any] = field(default_factory=dict)  # see telemetry.Metrics
 
     @property
@@ -301,6 +327,8 @@ class CampaignResult:
     cost_usd: float | None = None
     invalid_steps: int = 0
     error: str | None = None
+    timeout_steps: int = 0
+    interrupted_steps: int = 0
     metrics: dict[str, Any] = field(default_factory=dict)  # see telemetry.Metrics
 
     def to_dict(self) -> dict[str, Any]:

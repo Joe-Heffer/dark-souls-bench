@@ -13,9 +13,10 @@ from PIL import Image
 
 from dsbench.backends.dsr import backend as backend_mod
 from dsbench.backends.dsr import capture as capture_mod
-from dsbench.backends.dsr import linux
+from dsbench.backends.dsr import gamepad, linux
 from dsbench.backends.dsr.backend import DSRBackend
 from dsbench.backends.dsr.capture import WindowCapture
+from dsbench.backends.dsr.pixels import PixelReading
 from dsbench.types import Action
 
 GAME = {
@@ -71,7 +72,7 @@ def desktop(monkeypatch: pytest.MonkeyPatch) -> Desktop:
     d = Desktop()
     clock = SimpleNamespace(monotonic=lambda: d.time, sleep=d.sleep)
     monkeypatch.setattr(linux, "_run", d.run)
-    for module in (linux, capture_mod, backend_mod):
+    for module in (linux, capture_mod, backend_mod, gamepad):
         monkeypatch.setattr(module, "time", clock)
     monkeypatch.setattr(capture_mod.sys, "platform", "linux")
     return d
@@ -185,3 +186,79 @@ def test_warns_if_the_game_started_before_the_pad(
     desktop.game_open = True
     b._warn_if_running()
     assert "already running" in caplog.text
+
+
+def _readings(monkeypatch: pytest.MonkeyPatch, *readings: PixelReading) -> None:
+    """Make the backend read these from the screen in turn, repeating the last."""
+    left = list(readings)
+    monkeypatch.setattr(
+        backend_mod, "read_pixels", lambda img, cfg: left.pop(0) if len(left) > 1 else left[0]
+    )
+
+
+def _hp(hp: float, *, died: bool = False, won: bool = False) -> PixelReading:
+    return PixelReading(hp, 1.0, 0.5, died, won)
+
+
+MOVES = [Action.make("move", "forward", 1500)] * 4
+
+
+def test_big_hit_drops_the_remaining_actions(desktop: Desktop, dsr, monkeypatch):
+    b, _ = dsr
+    _readings(monkeypatch, _hp(0.9), _hp(0.9), _hp(0.5))
+    report = b.act(MOVES)
+    assert (report.performed, report.interrupted) == (1, "hit")
+    assert desktop.time == pytest.approx(0.8)
+
+
+def test_one_bad_reading_is_not_a_hit(desktop: Desktop, dsr, monkeypatch):
+    b, _ = dsr
+    _readings(monkeypatch, _hp(0.9), _hp(0.0), _hp(0.9))
+    report = b.act(MOVES)
+    assert (report.performed, report.interrupted) == (4, None)
+    assert desktop.time == pytest.approx(6.0)  # watching does not stretch the actions
+
+
+@pytest.mark.parametrize(
+    ("banner", "reason"),
+    [(_hp(0.0, died=True), "died"), (_hp(0.9, won=True), "boss_defeated")],
+)
+def test_banner_stops_actions_and_is_remembered(dsr, monkeypatch, banner, reason):
+    b, _ = dsr
+    _readings(monkeypatch, _hp(0.9), banner, _hp(0.9))
+    assert b.act(MOVES).interrupted == reason
+    state = b.read_state()  # the banner has gone by now
+    assert state.player_dead == (reason == "died")
+    assert state.boss_defeated == (reason == "boss_defeated")
+
+
+def test_estus_only_counts_drinks_that_were_started(dsr, monkeypatch):
+    b, _ = dsr
+    b.estus = 5
+    _readings(monkeypatch, _hp(0.9), _hp(0.5))
+    b.act([*MOVES, Action.make("use_item")])
+    assert b.estus == 5
+
+
+def test_motion_frames_come_from_just_before_the_screenshot(dsr, monkeypatch):
+    b, _ = dsr
+    _readings(monkeypatch, _hp(0.9))
+    assert b.observe()
+    assert b.motion_frames(2) == []
+    b.act(MOVES[:1])
+    b.read_state()
+    assert b.observe()
+    ages = [f.age_s for f in b.motion_frames(2)]
+    assert len(ages) == 2
+    assert ages == sorted(ages, reverse=True)
+    assert all(0.15 <= a <= 0.8 for a in ages)
+
+
+def test_watching_does_not_wait_for_focus(desktop: Desktop, dsr, monkeypatch):
+    b, _ = dsr
+    desktop.window_capture = False
+    monkeypatch.setattr(b.capture, "ensure_focus", lambda: None)
+    desktop.active = "0xterminal"
+    b.act(MOVES[:1])
+    assert desktop.time == pytest.approx(1.5)
+    assert desktop.grabs == []

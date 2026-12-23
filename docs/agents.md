@@ -15,7 +15,8 @@ Dark Souls Bench evaluates any system that implements the `Agent` protocol. All 
 
 * The game runs in real time and does not pause while the model thinks. Higher effort levels think longer, which costs reaction time in a fight.
 * Pass `--effort low|medium|high|xhigh|max` to control reasoning effort. On OpenRouter, `--effort` is sent as `reasoning.effort` (`xhigh` and `max` map to `high`).
-* Pass `--frames N` to set how many screenshots are sent per request (default `2`).
+* Pass `--frames N` to set how many screenshots are sent per request (default `2`): the current one, and others about 0.2 s apart just before it, to show motion.
+* Pass `--decision-timeout` to set how long to wait for a reply (default `10s`). After that the step becomes a `wait` and is counted under timeouts, not invalid steps. Requests are not retried. Raise it for high effort levels or slow models.
 * On Claude, server-side refusal fallbacks are enabled unless `--no-fallbacks` is passed. Models without server-side fallback support (such as `claude-haiku-5-5`) skip that parameter automatically.
 * The OpenRouter agent sends `tool_choice: "required"`. Some models have no provider that supports it and return HTTP 404; pick a model whose providers support required tool calls.
 
@@ -25,6 +26,7 @@ Dark Souls Bench evaluates any system that implements the `Agent` protocol. All 
 2. Register the agent in `make_agent` in [`src/dsbench/agents/__init__.py`](../src/dsbench/agents/__init__.py).
 3. Add its name to `AGENTS` in [`src/dsbench/cli.py`](../src/dsbench/cli.py).
 
+Two optional attributes: `frames_in_context` (default 1) is how many screenshots per step the agent wants, passed in `Observation.motion_frames` and `frame_jpeg`; `tracks_cost = False` tells the harness that the agent cannot report its spending, so `--max-cost` is refused. Raise `TimeoutError` from `act` to record a timeout.
 An agent can set `trace` on its `AgentDecision` to record what it was asked and answered; see [`data.md`](data.md).
 
 For the observation format and available actions, see [`methodology.md`](methodology.md).

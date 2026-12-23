@@ -17,7 +17,16 @@ from functools import partial
 from typing import Any
 
 from ..scenarios import DEFAULT_SCENARIOS, Scenario, load_scenarios
-from ..types import Action, ActionType, Direction, GameEvent, GameState
+from ..types import (
+    HIT_INTERRUPT_FRACTION,
+    Action,
+    ActionType,
+    ActReport,
+    Direction,
+    Frame,
+    GameEvent,
+    GameState,
+)
 from .mock import ESTUS_HEAL, MOVE_SPEED, PLAYER_HP, STAMINA, TICK, MockBackend
 
 AREA_LENGTH = 30.0  # metres from the bonfire to the fog gate
@@ -79,26 +88,42 @@ class MockCampaignBackend:
             return None
         return self.fight.observe() if self.in_fight else self._render()
 
-    def act(self, actions: list[Action]) -> None:
+    def motion_frames(self, count: int) -> list[Frame]:
+        # Exploring is drawn as a still map, so only fights have motion to show.
+        return self.fight.motion_frames(count) if self.in_fight else []
+
+    def act(self, actions: list[Action]) -> ActReport:
+        kills, deaths = self.kills, self.deaths
+        hp_ref = self.read_state().player_hp
         for i, a in enumerate(actions):
             if self.in_fight:
                 self._in_fight(partial(self.fight.act, [a]), index=i)
-                continue
-            started = self.t
-            if self.finished:
-                self.t += a.duration_ms / 1000
             else:
-                self._explore(a)
-            self._log(
-                "action",
-                started,
-                index=i,
-                **a.to_dict(),
-                took_s=round(self.t - started, 3),
-                player_hp=max(self.hp, 0.0),
-                area=self.area + 1,
-                progress_m=round(self.progress, 1),
-            )
+                started = self.t
+                if self.finished:
+                    self.t += a.duration_ms / 1000
+                else:
+                    self._explore(a)
+                self._log(
+                    "action",
+                    started,
+                    index=i,
+                    **a.to_dict(),
+                    took_s=round(self.t - started, 3),
+                    player_hp=max(self.hp, 0.0),
+                    area=self.area + 1,
+                    progress_m=round(self.progress, 1),
+                )
+            performed = i + 1
+            if self.kills > kills:
+                return ActReport(performed, "boss_defeated")
+            if self.deaths > deaths:
+                return ActReport(performed, "died")
+            hp = self.read_state().player_hp
+            hp_ref = max(hp_ref, hp)
+            if hp_ref - hp >= HIT_INTERRUPT_FRACTION * PLAYER_HP:
+                return ActReport(performed, "hit")
+        return ActReport(len(actions))
 
     def elapse(self, seconds: float) -> None:
         if self.finished:
@@ -182,7 +207,7 @@ class MockCampaignBackend:
         self.in_fight = True
         self._log("fight_started", self.t, boss=self.areas[self.area].id, area=self.area + 1)
 
-    def _in_fight(self, step: Callable[[], None], index: int = 0) -> None:
+    def _in_fight(self, step: Callable[[], object], index: int = 0) -> None:
         before = self.fight.t
         step()
         offset = self.t - before  # the fight has its own clock

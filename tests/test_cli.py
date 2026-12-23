@@ -33,6 +33,12 @@ def test_report_with_no_runs(tmp_path: Path, capsys: pytest.CaptureFixture[str])
     assert "No runs found" in capsys.readouterr().out
 
 
+def test_decision_timeout_must_be_positive(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit):
+        main(["run", "--agent", "scripted", "--decision-timeout", "0"])
+    assert "more than zero" in capsys.readouterr().err
+
+
 def test_parser_requires_a_command() -> None:
     with pytest.raises(SystemExit):
         build_parser().parse_args([])

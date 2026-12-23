@@ -7,6 +7,8 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+* 95% intervals: Wilson for pass@1 (per boss and overall) and bootstrap for mean damage.
+* `--decision-timeout` (default 10 s): a slow model reply becomes a `wait`, counted under timeouts. Requests are no longer retried; before, one could block a fight for up to 10 minutes.
 * Much fuller run recording for dashboards and analysis, described in `docs/data.md`: game state before and after each step, step timing, timed game events (`game_events/`), full model prompts and replies (`traces/`, `prompts/`), per-attempt `metrics`, the final screen of each attempt, and settings, versions and run status in `run.json`. Every JSONL row carries its run id.
 * `--thinking-summaries`: record summaries of Claude's thinking (off by default, as it may add latency).
 * `openrouter` agent: play with any vision-capable, tool-calling model on OpenRouter (`--agent openrouter --model <id>`, `OPENROUTER_API_KEY`), with cost taken from OpenRouter's usage report.
@@ -19,6 +21,11 @@ All notable changes are recorded here. The format follows
 * Auto-merge of passing minor and patch Dependabot PRs, and a `pip-audit` CI job for known vulnerabilities.
 
 ### Changed
+* **Results from before these changes are not comparable with later ones.**
+* Extra screenshots (`--frames`) now come from about 0.2 s before the current one, to show motion, instead of from earlier steps.
+* The actions left in a step are dropped after a big hit (15% of full health), a death or a win. A victory or death banner that appears during a long step is no longer missed.
+* pass@1 is the headline metric and reports are ranked by it, then by mean damage. Bosses beaten and the score are still reported.
+* Backends must implement `motion_frames` and return an `ActReport` from `act`.
 * The `openrouter` agent checks the API key and model id before the run starts, and names close matches for a wrong id, instead of turning every step into a WAIT.
 * Split the README into concise overview + focused guides in `docs/` (`getting-started.md`, `agents.md`, `cli.md`, `architecture.md`).
 * Linux: the virtual pad is created before the game window is looked up, and the harness waits up to `window_wait_s` (300 s) for the game, so the game can be launched after the harness. The game exits if a controller is plugged in while it runs.
@@ -27,6 +34,8 @@ All notable changes are recorded here. The format follows
 * Wider ruff rule set (`SIM`, `RUF`, `PT`, `C4`, `PTH`).
 
 ### Fixed
+* `campaign --max-cost` never triggered for models without a known price, including `claude-opus-5-6` and `claude-sonnet-5-6`. Those two are now priced, and a cap on an unpriced model is refused before the run starts.
+* Attempts that ended in a harness error counted as losses. They are now reported separately and not scored.
 * Real game: the agent no longer gets screenshots of the desktop when another window or workspace is in front. Linux captures the game window itself (`grim` 1.5+); otherwise the screen is only captured while the game has focus.
 * Real game: the harness takes focus back before acting if the game has lost it (`refocus_after_s`, `focus_timeout_s`).
 * Real game: the game is focused before quitting to the title at the end of a run, and restored save backups are kept, so stopping with Ctrl+C no longer risks losing the player's save.

@@ -27,6 +27,8 @@ Campaign files are named `campaign_1`.
 
 `latency_s`, `observe_s` and `act_s` are wall-clock durations of the agent's decision, the screen capture and the actions. `recorded_at` is UTC.
 
+`actions` is what the agent asked for. `performed` is how many of them were started and `interrupted` says why the rest were dropped (`hit`, `died` or `boss_defeated`). `timed_out` marks a step where the model did not reply within `--decision-timeout`.
+
 `state_before` is what the agent decided from and `state_after` is the state once its actions had finished. Both hold HP, stamina, Estus, boss HP and the win, death and campaign counters. `player_hp` and `boss_hp` repeat the values after the step.
 
 ## Game events
@@ -42,7 +44,7 @@ Every row has `kind`, `step`, `elapsed_s` and `phase`: `think` if it happened wh
 | `heal`, `no_stamina` | simulator | `amount`; the `type` of action that failed |
 | `enemy_hit`, `fight_started`, `boss_defeated`, `died` | campaign simulator | `damage`; `boss`, `area` |
 
-An action the fight ended before is in the step's `actions` but has no event.
+A dropped action is in the step's `actions` but has no event.
 
 ## Traces
 
@@ -54,7 +56,7 @@ If a model call raises, the row has `exception` and `message` (and `status_code`
 
 ## Metrics
 
-`metrics` in each attempt, and in a campaign's `summary.json`, holds totals: `actions` by type, `tokens` by kind, `errors` by kind, `game_events` by kind, `fallback_models`, `think_s`, `act_s`, `observe_s`, `estus_used`, `lowest_player_hp` and `final_state`.
+`metrics` in each attempt, and in a campaign's `summary.json`, holds totals: performed `actions` by type, `tokens` by kind, `errors` by kind, `game_events` by kind, `fallback_models`, `think_s`, `act_s`, `observe_s`, `estus_used`, `lowest_player_hp` and `final_state`.
 
 `damage_taken`, `healing` and `damage_dealt` are in health bars (1.0 is one full bar) and `damage_taken_steps` and `damage_dealt_steps` count the readings at which HP had dropped. They are worked out from the state before and after each step, so damage healed within one step is missed, and on the real game they inherit any error in reading the bars. They are diagnostics and take no part in scoring.
 
