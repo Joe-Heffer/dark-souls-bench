@@ -26,7 +26,7 @@ from typing import TYPE_CHECKING, Any
 import yaml
 
 from ...scenarios import Scenario
-from ...types import Action, GameState
+from ...types import Action, GameEvent, GameState
 from .gamepad import GamepadController, Pad
 from .pixels import PixelConfig, PixelReading, read_pixels
 
@@ -203,6 +203,7 @@ class DSRBackend:
         self.estus = 0
         self._frame: Image | None = None
         self._frame_at = 0.0
+        self._events: list[GameEvent] = []
 
     # -- helpers ---------------------------------------------------------------------
 
@@ -361,12 +362,12 @@ class DSRBackend:
     def act(self, actions: list[Action]) -> None:
         self.capture.ensure_focus()
         if self.campaign is not None:
-            self.pad.perform_all(actions)
+            self.pad.perform_all(actions, self._log_action)
             self._frame = None
             return
         # Estus is counted from use_item presses; the HUD number is not read.
         self.estus = max(0, self.estus - sum(1 for a in actions if a.type.value == "use_item"))
-        self.pad.perform_all(actions)
+        self.pad.perform_all(actions, self._log_action)
         self._frame = None
 
     def elapse(self, seconds: float) -> None:
@@ -374,6 +375,22 @@ class DSRBackend:
 
     def now(self) -> float:
         return time.monotonic()
+
+    def _log_action(self, index: int, action: Action, started: float, ended: float) -> None:
+        # Memory reads take microseconds. A screen capture here would delay the
+        # next action, so without memory values only the timing is logged.
+        data = {"index": index, **action.to_dict(), "took_s": round(ended - started, 3)}
+        if self.memory:
+            data |= {k: self.memory.read(k) for k in self.memory.available()}
+        self._events.append(GameEvent("action", started, data))
+
+    def drain_events(self) -> list[GameEvent]:
+        events, self._events = self._events, []
+        return events
+
+    def describe(self) -> dict[str, Any]:
+        # Folder paths can contain the player's name.
+        return {k: v for k, v in self.cfg.items() if k not in {"save_dir", "checkpoints_dir"}}
 
     def close(self) -> None:
         try:

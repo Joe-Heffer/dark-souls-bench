@@ -7,6 +7,8 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+* Much fuller run recording for dashboards and analysis, described in `docs/data.md`: game state before and after each step, step timing, timed game events (`game_events/`), full model prompts and replies (`traces/`, `prompts/`), per-attempt `metrics`, the final screen of each attempt, and settings, versions and run status in `run.json`. Every JSONL row carries its run id.
+* `--thinking-summaries`: record summaries of Claude's thinking (off by default, as it may add latency).
 * `openrouter` agent: play with any vision-capable, tool-calling model on OpenRouter (`--agent openrouter --model <id>`, `OPENROUTER_API_KEY`), with cost taken from OpenRouter's usage report.
 * Campaign (New Game) mode: `dsbench campaign` plays from a new character for a time budget, counting boss kills and deaths from the screen, with its own report table and a simulator for development.
 * Linux support for the real-game backend under Proton on Hyprland: `hyprctl`/`grim` capture, a uinput virtual Xbox 360 pad (`linux` extra) and save-folder discovery in the Proton prefix.

@@ -24,6 +24,7 @@ def make_agent(name: str, **kwargs: Any) -> Agent:
             effort=kwargs.get("effort") or "low",
             frames_in_context=kwargs.get("frames_in_context", 2),
             use_fallbacks=kwargs.get("use_fallbacks", True),
+            thinking_summaries=kwargs.get("thinking_summaries", False),
         )
     if name == "openrouter":
         from .openrouter import OpenRouterAgent

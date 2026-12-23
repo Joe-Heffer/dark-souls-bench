@@ -25,4 +25,6 @@ Dark Souls Bench evaluates any system that implements the `Agent` protocol. All 
 2. Register the agent in `make_agent` in [`src/dsbench/agents/__init__.py`](../src/dsbench/agents/__init__.py).
 3. Add its name to `AGENTS` in [`src/dsbench/cli.py`](../src/dsbench/cli.py).
 
+An agent can set `trace` on its `AgentDecision` to record what it was asked and answered; see [`data.md`](data.md).
+
 For the observation format and available actions, see [`methodology.md`](methodology.md).

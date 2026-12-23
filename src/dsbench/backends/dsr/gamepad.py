@@ -139,10 +139,18 @@ class GamepadController:
         else:  # pragma: no cover - enum is exhaustive
             raise ValueError(t)
 
-    def perform_all(self, actions: list[Action]) -> None:
+    def perform_all(
+        self,
+        actions: list[Action],
+        on_done: Callable[[int, Action, float, float], None] | None = None,
+    ) -> None:
+        """Perform the actions; `on_done` gets each one's index, start and end time."""
         try:
-            for a in actions:
+            for i, a in enumerate(actions):
+                started = time.monotonic()
                 self.perform(a)
+                if on_done:
+                    on_done(i, a, started, time.monotonic())
         finally:
             self.pad.reset()
 
