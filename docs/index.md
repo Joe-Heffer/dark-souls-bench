@@ -15,42 +15,7 @@ Agents see the game screen (plus optional HUD numbers) and act through a virtual
 
 ## Headline benchmark results
 
-!!! info "Placeholder results"
-    Official real-game runs are still being collected. The figures below are **placeholders** showing the planned homepage layout—replace them as published runs arrive.
-
-<div class="grid cards headline-stats" markdown>
-
--   **Leading model**
-
-    <span class="headline-value">TBD</span>
-
-    <span class="headline-sub">Gauntlet (10 bosses)</span>
-
--   **Best pass@1**
-
-    <span class="headline-value">&mdash;%</span>
-
-    <span class="headline-sub">95% CI: &mdash;</span>
-
--   **Mean HP removed**
-
-    <span class="headline-value">&mdash;%</span>
-
-    <span class="headline-sub">Across all attempts</span>
-
--   **Bosses beaten (pass@k)**
-
-    <span class="headline-value">&mdash; / 10</span>
-
-    <span class="headline-sub">At least one win</span>
-
-</div>
-
-| Rank | Model | pass@1 | Mean HP removed | Bosses beaten | Score (0–100) |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| 1 | *Model A (placeholder)* | &mdash;% | &mdash;% | &mdash; / 10 | &mdash; |
-| 2 | *Model B (placeholder)* | &mdash;% | &mdash;% | &mdash; / 10 | &mdash; |
-| 3 | *Model C (placeholder)* | &mdash;% | &mdash;% | &mdash; / 10 | &mdash; |
+--8<-- "build/results-site/headline.md"
 
 [:octicons-arrow-right-24: Full results & leaderboard](results.md){ .md-button .md-button--primary }
 [:octicons-graph-24: Open the dashboard](results/dashboard/){ .md-button }
@@ -67,7 +32,7 @@ Agents see the game screen (plus optional HUD numbers) and act through a virtual
 
     Ten bosses defined in `scenarios/gauntlet.yaml`, each launched from a checkpoint save at the fog gate.
 
-    Headline metric: **pass@1** (the share of attempts won, with a 95% confidence interval). Mean HP removed, bosses beaten (**pass@k**) and a 0–100 score are also reported.
+    Headline metric: **Score (0–100%)** (`100 × (pass@1 + mean damage) / 2`, *k*-invariant, with a 95% bootstrap interval). **pass@1**, mean boss HP removed and bosses beaten (**pass@k**) are also reported.
 
     [:octicons-arrow-right-24: Methodology & scoring](methodology.md)
 

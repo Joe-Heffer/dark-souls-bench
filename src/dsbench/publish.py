@@ -17,7 +17,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
-from .report import build_report
+from .report import build_headline, build_report
 from .results import find_runs, load_run, run_status
 
 RELEASE = "results"
@@ -115,6 +115,7 @@ def build_site(results: Path, out: Path) -> int:
     # The page it is included in has its own title.
     report = report.removeprefix("# Dark Souls Bench results\n").lstrip("\n")
     (out / "leaderboard.md").write_text(report, encoding="utf-8")
+    (out / "headline.md").write_text(build_headline(results), encoding="utf-8")
 
     with ZipFile(dashboard / "app.zip", "w", ZIP_DEFLATED) as archive:
         for path in sorted([*_PACKAGE.glob("*.py"), *(_PACKAGE / "dashboard").glob("*.py")]):
