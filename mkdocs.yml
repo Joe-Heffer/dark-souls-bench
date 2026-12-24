@@ -1,0 +1,92 @@
+site_name: Dark Souls Bench
+site_description: An AI evaluation harness for Dark Souls Remastered bosses.
+site_url: https://joe-heffer.github.io/dark-souls-bench/
+repo_name: Joe-Heffer/dark-souls-bench
+repo_url: https://github.com/Joe-Heffer/dark-souls-bench
+edit_uri: edit/main/docs/
+copyright: >-
+  MIT Licence &mdash; Dark Souls is a trademark of Bandai Namco Entertainment.
+  This project is unaffiliated and ships no game files.
+
+theme:
+  name: material
+  language: en
+  icon:
+    logo: material/fire
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: custom
+      accent: amber
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: custom
+      accent: deep orange
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+  features:
+    - navigation.instant
+    - navigation.tracking
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.action.edit
+
+extra_css:
+  - stylesheets/extra.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - def_list
+  - footnotes
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+plugins:
+  - search
+
+nav:
+  - Home: index.md
+  - Results: results.md
+  - Getting Started:
+      - Installation & simulator: getting-started.md
+      - Windows setup: setup-windows.md
+      - Linux setup (Proton & Hyprland): setup-linux.md
+  - Guide:
+      - Agents: agents.md
+      - CLI reference: cli.md
+      - Dashboard: dashboard.md
+      - X-ray: xray.md
+  - Benchmark:
+      - Methodology & scoring: methodology.md
+      - Recorded data: data.md
+      - Related work: related-work.md
+  - Development:
+      - Architecture & development: architecture.md

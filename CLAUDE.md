@@ -11,7 +11,7 @@ Python 3.11+ package (`dsbench`) managed with uv. An evaluation harness that has
 
 ## Layout
 
-* `src/dsbench/`: `runner.py`, `assist.py`, `scoring.py`, `results.py`, `telemetry.py`, `report.py`, `cli.py`.
+* `src/dsbench/`: `runner.py`, `assist.py`, `scoring.py`, `results.py`, `telemetry.py`, `report.py`, `publish.py`, `cli.py`.
 * `src/dsbench/agents/`: `claude.py`, `openai.py`, `openai_compat.py`, `openrouter.py`, `scripted.py`, `random_agent.py`.
 * `src/dsbench/backends/`: `mock.py` (simulator) and `dsr/` (real game, Windows only).
 * `src/dsbench/dashboard/`: Streamlit dashboard (`dashboard` extra). Only `data.py` reads files, and it must never block the harness from writing.
@@ -25,4 +25,4 @@ Python 3.11+ package (`dsbench`) managed with uv. An evaluation harness that has
 * Help for agents goes in `assist.py` and is the same for every model. Raise `ASSISTANCE_VERSION` when it changes.
 * Simulator results are never benchmark results; keep that wording in docs and reports.
 * Docs and comments use British English.
-* Do not commit save files, results folders or game assets.
+* Do not commit save files, results folders or game assets. Published results are assets of the `results` GitHub release (`dsbench publish`).

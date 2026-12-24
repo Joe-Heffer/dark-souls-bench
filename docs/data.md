@@ -14,7 +14,7 @@ Runs on the `mock` backend are simulator results, not benchmark results. Filter 
 | `steps/<scenario>_<n>.jsonl` | step | Actions, game state before and after, timing, tokens, cost, the agent's note, errors. |
 | `game_events/<scenario>_<n>.jsonl` | game event | Each action performed and, on the simulator, each hit, dodge and heal. |
 | `traces/<scenario>_<n>.jsonl` | model call | The prompt text and the full reply. Model agents only, plus any agent exception. |
-| `prompts/<id>.json` | distinct prompt | System prompt and tool definitions, named by `prompt_id` in traces. |
+| `prompts/<id>.json` | distinct prompt | System prompt and tool definitions (for decision models, the questions), named by `prompt_id` in traces. |
 | `events.jsonl`, `events/` | campaign kill, death or first milestone | Time, step and screenshot (campaign only). |
 | `final_frames/<scenario>_<n>.jpg` | attempt | The screen when the attempt ended. |
 | `frames/<scenario>_<n>/<step>.jpg` | step | Every screenshot, only with `--save-frames`. |
@@ -58,7 +58,7 @@ If a model call raises, the row has `exception` and `message` (and `status_code`
 
 ## Metrics
 
-`metrics` in each attempt, and in a campaign's `summary.json`, holds totals: performed `actions` by type, `tokens` by kind, `errors` by kind, `game_events` by kind, `fallback_models`, `think_s`, `act_s`, `observe_s`, `estus_used`, `lowest_player_hp` and `final_state`. A campaign's `summary.json` also has `milestones`: when each was first reached, in seconds.
+`metrics` in each attempt, and in a campaign's `summary.json`, holds totals: performed `actions` by type, `tokens` by kind, `errors` by kind, `game_events` by kind, `fallback_models`, `think_s`, `act_s`, `observe_s`, `estus_used`, `lowest_player_hp` and `final_state`. A campaign's `summary.json` also has `milestones`: when each was first reached, in seconds. It has `progress` too: `boss_encounters`, `best_boss_damage` (0 to 1), `longest_life_s`, `deaths_per_hour` and `blocked_move_share` (null if the agent never tried to move). See [Campaign](methodology.md#campaign-new-game). Older runs have no `progress`.
 
 `damage_taken`, `healing` and `damage_dealt` are in health bars (1.0 is one full bar) and `damage_taken_steps` and `damage_dealt_steps` count the readings at which HP had dropped. They are worked out from the state before and after each step, so damage healed within one step is missed, and on the real game they inherit any error in reading the bars. They are diagnostics and take no part in scoring.
 
@@ -99,6 +99,6 @@ actions = steps.explode("actions")["actions"].str["type"].value_counts()
 
 The simulator writes roughly 1 to 2 kB per step, and model agents add their prompt and reply to that. `--save-frames` adds every screenshot, which is by far the largest part.
 
-API keys, computer names and save-folder paths are not recorded. Screenshots and model replies are kept as they are, so look through them before publishing a results folder.
+API keys, computer names and save-folder paths are not recorded. Screenshots and model replies are kept as they are, so look through them before [publishing a run](dashboard.md#publishing-results).
 
 `schema_version` in `run.json` changes when a field is renamed, removed or changes meaning. Runs without it are from before this format and have fewer fields; `dsbench report` still reads them.

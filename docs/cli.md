@@ -11,6 +11,8 @@ The command-line tool is `dsbench`, run via `uv run dsbench <command>`. Pass `-v
 | `dsbench game` | Check on or close the real game, or keep a save as a checkpoint. |
 | `dsbench report` | Build a Markdown leaderboard from a results directory. |
 | `dsbench dashboard` | Watch runs and compare results in a browser. |
+| `dsbench publish` | Upload finished real-game runs for the website. |
+| `dsbench site` | Build the website's leaderboard and static dashboard. |
 | `dsbench calibrate` | Check screen regions against the running game. |
 | `dsbench xray` | Read the game engine's state and control the game from other programs. See [`xray.md`](xray.md). |
 
@@ -26,7 +28,7 @@ uv run dsbench run --backend dsr --agent claude --effort low
 
 | Option | Default | Effect |
 |---|---|---|
-| `--agent` | *(required)* | `random`, `scripted`, `claude`, `openai`, `openrouter`, `gemini`, `xai`, `mistral`, `groq`, `together`, `fireworks`, `deepseek` or `openai-compatible`. |
+| `--agent` | *(required)* | `random`, `scripted`, `claude`, `openai`, `openrouter`, `openrouter-decision`, `gemini`, `xai`, `mistral`, `groq`, `together`, `fireworks`, `deepseek` or `openai-compatible`. |
 | `--backend` | `mock` | `mock` (simulator) or `dsr` (real game). |
 | `--scenarios` | `scenarios/gauntlet.yaml` | Path to scenarios YAML. |
 | `--only ID ...` | all | Run only the listed scenario ids. |
@@ -39,7 +41,7 @@ uv run dsbench run --backend dsr --agent claude --effort low
 | `--save-frames` | off | Save every screenshot into the results folder. |
 | `--no-simulated-latency` | off | Simulator only: freeze the simulation while the agent thinks. |
 | `--model ID` | agent default | Model id, as the provider names it. Required for every model-backed agent except `claude`. |
-| `--effort LEVEL` | unset | `low`, `medium`, `high`, `xhigh` or `max`. |
+| `--effort LEVEL` | unset | `low`, `medium`, `high`, `xhigh` or `max`. Not taken by `openrouter-decision`. |
 | `--frames N` | `2` | Screenshots sent per request for model agents: the current one, and others about 0.2 s apart before it. |
 | `--decision-timeout DURATION` | `10s` | Give up on a model reply after this long and wait instead. |
 | `--no-fallbacks` | off | Disable refusal fallbacks. |
@@ -66,7 +68,7 @@ Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--o
 | `--budget DURATION` | `2h` | Time budget (`90`, `90s`, `10m`, `2h`, `1h30m`). |
 | `--max-cost USD` | unset | Stop once estimated API spend reaches this amount. Refused if the model's price is not known. Replies that time out may still be billed, but their cost is not known and not counted. |
 
-With `saves/new_game.sl2` in place (see [`saves/README.md`](../saves/README.md)), a campaign with `--launch` needs nobody at the keyboard.
+With `saves/new_game.sl2` in place (see [`saves/README.md`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/saves/README.md)), a campaign with `--launch` needs nobody at the keyboard.
 
 ## `dsbench game`
 
@@ -104,6 +106,23 @@ uv run dsbench dashboard results
 | `results` | `results` | Results directory to show. |
 | `--host ADDRESS` | `127.0.0.1` | Address to listen on. `0.0.0.0` lets other devices connect. |
 | `--port N` | `8501` | Port to listen on. |
+
+## `dsbench publish`
+
+Uploads finished real-game runs to the `results` release on GitHub and rebuilds the website. What it uploads is public. See [Publishing results](dashboard.md#publishing-results).
+
+```bash
+uv run dsbench publish results/<run id> results/<another run id>
+```
+
+## `dsbench site`
+
+Writes `leaderboard.md` and a static `dashboard/` for the finished runs in a results folder. `make docs` runs it as part of building the website.
+
+| Argument / option | Default | Effect |
+|---|---|---|
+| `results` | `results` | Results directory to include. |
+| `-o`, `--output DIR` | `build/results-site` | Where to write the files. |
 
 ## `dsbench calibrate`
 

@@ -115,6 +115,11 @@ class Coach:
         return change
 
     @property
+    def travelled(self) -> bool:
+        """The last step tried to move or turn."""
+        return self._travelled
+
+    @property
     def blocked(self) -> bool:
         """The last step tried to move or turn while exploring, and the view stayed the same."""
         return self.campaign and self._travelled and self._blocked > 0

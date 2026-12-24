@@ -376,6 +376,7 @@ class CampaignResult:
     interrupted_steps: int = 0
     metrics: dict[str, Any] = field(default_factory=dict)  # see telemetry.Metrics
     milestones: dict[str, float] = field(default_factory=dict)  # when each was reached
+    progress: dict[str, Any] = field(default_factory=dict)  # see progress.Progress
 
     @property
     def rank_key(self) -> tuple[int, int, float]:

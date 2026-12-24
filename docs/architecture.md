@@ -10,6 +10,7 @@ src/dsbench/
   assist.py          general tips and stuck notes given to every agent
   telemetry.py       per-attempt metrics, environment details, trace helpers
   report.py          Markdown leaderboard generation
+  publish.py         uploading runs and building the website's results pages
   dashboard/         local web dashboard (Streamlit, optional extra)
   xray/              engine state and outside control (not used by the benchmark)
   scenarios.py       YAML scenario loader
@@ -21,6 +22,7 @@ src/dsbench/
     openai.py        OpenAI Responses API agent
     openai_compat.py Chat Completions agent and provider table
     openrouter.py    OpenRouter agent
+    openrouter_decision.py  OpenRouter agent for decision models
     scripted.py      hand-written baseline agent
     random_agent.py  uniformly random agent
   backends/
@@ -53,7 +55,7 @@ make install   # install dependencies (uv sync --extra claude --extra dashboard)
 make check     # ruff lint/format check, strict mypy, pytest with coverage
 ```
 
-See [`CONTRIBUTING.md`](../CONTRIBUTING.md) for the full list of `make` targets, conventions and release steps, and [`CHANGELOG.md`](../CHANGELOG.md) for release history.
+See [`CONTRIBUTING.md`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/CONTRIBUTING.md) for the full list of `make` targets, conventions and release steps, and [`CHANGELOG.md`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/CHANGELOG.md) for release history.
 
 ## Status
 

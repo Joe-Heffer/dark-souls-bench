@@ -4,6 +4,7 @@ import pytest
 
 from dsbench.agents.openai_compat import APIError, ChatCompletionsAgent
 from dsbench.agents.openrouter import OpenRouterError
+from dsbench.agents.openrouter_decision import OpenRouterDecisionAgent
 from dsbench.backends.mock import MockBackend
 from dsbench.backends.mock_campaign import MockCampaignBackend
 from dsbench.cli import main
@@ -58,8 +59,9 @@ def backend():
     return MockBackend(render_frames=False)
 
 
-def test_openrouter_errors_count():
-    assert issubclass(OpenRouterError, ChatCompletionsAgent.request_errors)
+@pytest.mark.parametrize("agent", [ChatCompletionsAgent, OpenRouterDecisionAgent])
+def test_openrouter_errors_count(agent):
+    assert issubclass(OpenRouterError, agent.request_errors)
 
 
 def test_attempt_stops_at_the_limit(endless):

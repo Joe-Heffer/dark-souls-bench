@@ -202,10 +202,10 @@ def chat_tool(campaign: bool, strict: bool) -> dict[str, Any]:
     return {"type": "function", "function": function}
 
 
-def probe_observation() -> Observation:
+def probe_observation(size: tuple[int, int] = (64, 64)) -> Observation:
     """A blank screen, for checking the setup before a run."""
     out = io.BytesIO()
-    Image.new("RGB", (64, 64)).save(out, "JPEG")
+    Image.new("RGB", size).save(out, "JPEG")
     return Observation(
         step=0,
         elapsed_s=0.0,

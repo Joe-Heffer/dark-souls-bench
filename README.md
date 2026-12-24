@@ -24,6 +24,8 @@ uv run dsbench report results -o results/REPORT.md
 
 ## Documentation
 
+The full documentation is published at **<https://joe-heffer.github.io/dark-souls-bench/>**, with the [results and dashboard](https://joe-heffer.github.io/dark-souls-bench/results/).
+
 | Guide | Contents |
 |---|---|
 | [`docs/getting-started.md`](docs/getting-started.md) | Installation, simulator quick start and API credentials |

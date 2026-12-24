@@ -21,7 +21,7 @@ uv sync --extra claude --extra windows
 
 ## Checkpoint saves
 
-Put the checkpoint `.sl2` files in `saves/` (see [`saves/README.md`](../saves/README.md)). The harness copies them over `Documents\NBGI\DARK SOULS REMASTERED\<id>\DRAKS0005.sl2`, after backing up your own save as `DRAKS0005.sl2.dsbench-backup`. It restores your save when the run ends. If a run crashes, restore it by hand by renaming the backup.
+Put the checkpoint `.sl2` files in `saves/` (see [`saves/README.md`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/saves/README.md)). The harness copies them over `Documents\NBGI\DARK SOULS REMASTERED\<id>\DRAKS0005.sl2`, after backing up your own save as `DRAKS0005.sl2.dsbench-backup`. It restores your save when the run ends. If a run crashes, restore it by hand by renaming the backup.
 
 ## Calibrate
 
