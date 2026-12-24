@@ -149,9 +149,9 @@ class RunRecorder:
         self.meta |= {"status": status, "finished_at": utc_now()}
         self._write_json("run.json", self.meta)
 
-    def finish_campaign(self, result: CampaignResult) -> CampaignResult:
+    def finish_campaign(self, result: CampaignResult, status: str = "finished") -> CampaignResult:
         self._write_json("summary.json", result.to_dict())
-        self.close("finished")
+        self.close(status)
         return result
 
     def finish(self, results: list[AttemptResult]) -> GauntletScore:

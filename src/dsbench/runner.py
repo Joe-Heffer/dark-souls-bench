@@ -33,6 +33,37 @@ from .types import (
 
 log = logging.getLogger(__name__)
 
+# A run stops after this many failed API calls with no reply from the model between them.
+MAX_REQUEST_FAILURES = 20
+
+
+class RequestsFailingError(RuntimeError):
+    """The model's API keeps failing, so carrying on would not test the model."""
+
+
+class RequestFailures:
+    """Counts failed API calls in a row, across the attempts of a run."""
+
+    def __init__(self) -> None:
+        self.consecutive = 0
+        self.last = ""
+
+    def add(self, decision: AgentDecision) -> None:
+        if decision.request_failed:
+            self.consecutive += 1
+            self.last = decision.error or ""
+        elif not decision.timed_out:  # a timeout says nothing either way
+            self.consecutive = 0
+
+    @property
+    def tripped(self) -> bool:
+        return self.consecutive >= MAX_REQUEST_FAILURES
+
+    def error(self) -> RequestsFailingError:
+        return RequestsFailingError(
+            f"{self.consecutive} API calls in a row failed; the last error was {self.last}"
+        )
+
 
 def _percentile(values: list[float], q: float) -> float:
     if not values:
@@ -52,10 +83,16 @@ class _Usage:
         self.invalid = 0
         self.timeouts = 0
         self.interrupted = 0
+        self.replies = 0
+        self.request_failures = 0
         self.cost: float | None = None
 
     def add(self, decision: AgentDecision, latency: float) -> None:
         self.latencies.append(latency)
+        if decision.request_failed:
+            self.request_failures += 1
+        elif not decision.timed_out:
+            self.replies += 1
         if decision.timed_out:
             self.timeouts += 1
         elif decision.error:
@@ -92,7 +129,10 @@ def _decide(agent: Agent, obs: Observation) -> tuple[AgentDecision, float]:
     except Exception as exc:  # an agent crash costs the step, not the run
         log.exception("agent error")
         decision = AgentDecision(
-            [WAIT], error=f"{type(exc).__name__}: {exc}", trace=exception_trace(exc)
+            [WAIT],
+            error=f"{type(exc).__name__}: {exc}",
+            trace=exception_trace(exc),
+            request_failed=isinstance(exc, getattr(agent, "request_errors", ())),
         )
     return decision, time.monotonic() - t0
 
@@ -132,7 +172,9 @@ class _Episode:
         *,
         campaign: bool,
         assist: bool,
+        failures: RequestFailures,
     ):
+        self.failures = failures
         self.assist = assist
         self.coach = Coach(campaign)
         self.history: deque[str] = deque(maxlen=HISTORY_LEN if assist else UNASSISTED_HISTORY_LEN)
@@ -188,6 +230,7 @@ class _Episode:
 
         decision, latency = _decide(self.agent, obs)
         self.usage.add(decision, latency)
+        self.failures.add(decision)
         self.metrics.decision(decision, latency)
         if self.simulate_latency:
             self.backend.elapse(latency)
@@ -269,6 +312,7 @@ def run_attempt(
     show_hud: bool = True,
     simulate_latency: bool = True,
     assist: bool = True,
+    failures: RequestFailures | None = None,
 ) -> AttemptResult:
     backend.load_checkpoint(scenario, attempt)
     agent.reset(scenario)
@@ -281,6 +325,7 @@ def run_attempt(
         simulate_latency,
         campaign=False,
         assist=assist,
+        failures=failures or RequestFailures(),
     )
     start_boss = backend.read_state()
     boss_max = start_boss.boss_hp_max or 1.0
@@ -320,6 +365,8 @@ def run_attempt(
                 **episode.coaching(frame),
             )
             done, after = episode.play_step(obs, observe_s)
+            if episode.failures.tripped:
+                raise episode.failures.error()
             episode.history.append(
                 f"t={elapsed:5.1f}s {done}"
                 f" -> player HP {after.player_hp_fraction:.0%},"
@@ -330,6 +377,9 @@ def run_attempt(
         outcome, error = "error", f"{type(exc).__name__}: {exc}"
 
     duration = episode.elapsed()
+    if outcome != "error" and usage.request_failures and not usage.replies:
+        # The model never played, so this says nothing about it.
+        outcome, error = "error", f"every API call failed: {episode.failures.last}"
     if outcome != "error":
         episode.save_final_frame()
     result = AttemptResult(
@@ -364,11 +414,18 @@ def run_gauntlet(
     recorder: RunRecorder | None = None,
     **kwargs: Any,
 ) -> list[AttemptResult]:
+    """Play every attempt, or raise RequestsFailingError once the API stops answering.
+
+    The attempts played until then have already been recorded.
+    """
     results = []
+    failures = RequestFailures()
     for scenario in scenarios:
         for i in range(1, attempts + 1):
             log.info("%s attempt %d/%d", scenario.name, i, attempts)
-            r = run_attempt(backend, agent, scenario, i, recorder=recorder, **kwargs)
+            r = run_attempt(
+                backend, agent, scenario, i, recorder=recorder, failures=failures, **kwargs
+            )
             log.info(
                 "  -> %s, boss damage %.0f%%, %.0fs",
                 r.outcome,
@@ -376,6 +433,8 @@ def run_gauntlet(
                 r.duration_s,
             )
             results.append(r)
+            if failures.tripped:
+                raise failures.error()
     return results
 
 
@@ -390,6 +449,7 @@ def run_campaign(
     show_hud: bool = True,
     simulate_latency: bool = True,
     assist: bool = True,
+    failures: RequestFailures | None = None,
 ) -> CampaignResult:
     """Play from New Game until the time budget, step limit or cost cap runs out.
 
@@ -409,6 +469,7 @@ def run_campaign(
         simulate_latency,
         campaign=True,
         assist=assist,
+        failures=failures or RequestFailures(),
     )
     usage, metrics = episode.usage, episode.metrics
     motion = _motion_count(agent)
@@ -469,6 +530,8 @@ def run_campaign(
             if exploring and episode.coach.travelled and obs.view_change is not None:
                 progress.moved(episode.coach.blocked)
             done, after = episode.play_step(obs, observe_s)
+            if episode.failures.tripped:
+                raise episode.failures.error()
             episode.history.append(
                 f"t={elapsed:6.1f}s {done}"
                 f" -> player HP {after.player_hp_fraction:.0%}"

@@ -243,6 +243,8 @@ def _usage_dict(usage: Any) -> dict[str, int]:
 class ChatCompletionsAgent:
     """Plays through any OpenAI-compatible `/chat/completions` endpoint."""
 
+    request_errors: tuple[type[Exception], ...] = (APIError,)
+
     def __init__(
         self,
         provider: Provider,

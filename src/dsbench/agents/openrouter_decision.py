@@ -35,7 +35,7 @@ from ..types import (
 )
 from .base import DEFAULT_DECISION_TIMEOUT_S, labelled_frames, read_act_call, user_text
 from .claude import system_prompt
-from .openai_compat import CHECK_TIMEOUT_S, probe_observation
+from .openai_compat import CHECK_TIMEOUT_S, APIError, probe_observation
 from .openrouter import OpenRouterClient, OpenRouterError
 
 # Jev rejects images under 256 pixels a side.
@@ -167,6 +167,7 @@ def _usage_dict(usage: dict[str, Any]) -> dict[str, Any]:
 class OpenRouterDecisionAgent:
     name = "openrouter-decision"
     tracks_cost = True  # OpenRouter reports the cost of each request
+    request_errors: tuple[type[Exception], ...] = (APIError,)
 
     def __init__(
         self,

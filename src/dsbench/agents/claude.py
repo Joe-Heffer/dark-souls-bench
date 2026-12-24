@@ -264,6 +264,7 @@ class ClaudeAgent:
         self.decision_timeout_s = decision_timeout_s
         self.tracks_cost = model in PRICES
         self._timeouts: tuple[type[Exception], ...] = (TimeoutError,)
+        self.request_errors: tuple[type[Exception], ...] = ()
         self.use_fallbacks = use_fallbacks and model not in NO_SERVER_FALLBACK
         self.thinking_summaries = thinking_summaries
         if client is None:
@@ -276,6 +277,7 @@ class ClaudeAgent:
             # No retries: by the time one finished, the screenshot would be stale.
             client = anthropic.Anthropic(timeout=decision_timeout_s, max_retries=0)
             self._timeouts = (TimeoutError, anthropic.APITimeoutError)
+            self.request_errors = (anthropic.APIError,)
         self.client = client
         self.scenario: Scenario | None = None
         self.notes = ""
