@@ -21,7 +21,7 @@ from .backends import make_backend, make_campaign_backend
 from .dashboard import launch
 from .report import build_report, fmt_milestone
 from .results import RunRecorder, new_run_id
-from .runner import run_campaign, run_gauntlet
+from .runner import RequestFailures, RequestsFailingError, run_campaign, run_gauntlet
 from .scenarios import DEFAULT_SCENARIOS, load_scenarios
 
 if TYPE_CHECKING:
@@ -94,6 +94,9 @@ def cmd_run(args: argparse.Namespace) -> int:
                 assist=not args.no_assistance,
                 simulate_latency=not args.no_simulated_latency,
             )
+    except RequestsFailingError as exc:
+        print(f"Run stopped: {exc}\nResults so far: {recorder.dir}")
+        return 1
     finally:
         backend.close()
     score = recorder.finish(results)
@@ -215,6 +218,7 @@ def cmd_campaign(args: argparse.Namespace) -> int:
         meta,
         save_frames=args.save_frames,
     )
+    failures = RequestFailures()
     try:
         with _recorded(recorder):
             result = run_campaign(
@@ -224,13 +228,15 @@ def cmd_campaign(args: argparse.Namespace) -> int:
                 recorder=recorder,
                 max_steps=args.max_steps,
                 max_cost_usd=args.max_cost,
+                failures=failures,
                 show_hud=not args.no_hud,
                 assist=not args.no_assistance,
                 simulate_latency=not args.no_simulated_latency,
             )
     finally:
         backend.close()
-    recorder.finish_campaign(result)
+    # A run cut off by a failing API is recorded but not ranked.
+    recorder.finish_campaign(result, "failed" if failures.tripped else "finished")
     kind = " (simulator, not a benchmark result)" if args.backend == "mock" else ""
     print(
         f"\n{label} campaign{kind}: {result.bosses_defeated} boss(es) defeated, "

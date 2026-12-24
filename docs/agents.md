@@ -56,7 +56,7 @@ uv run dsbench run --agent openai-compatible --base-url http://localhost:11434/v
 2. Register the agent in `make_agent` in [`src/dsbench/agents/__init__.py`](../src/dsbench/agents/__init__.py).
 3. Add its name to `AGENTS` in [`src/dsbench/cli.py`](../src/dsbench/cli.py).
 
-Two optional attributes: `frames_in_context` (default 1) is how many screenshots per step the agent wants, passed in `Observation.motion_frames` and `frame_jpeg`; `tracks_cost = False` tells the harness that the agent cannot report its spending, so `--max-cost` is refused. Raise `TimeoutError` from `act` to record a timeout.
+Two optional attributes: `frames_in_context` (default 1) is how many screenshots per step the agent wants, passed in `Observation.motion_frames` and `frame_jpeg`; `tracks_cost = False` tells the harness that the agent cannot report its spending, so `--max-cost` is refused. Raise `TimeoutError` from `act` to record a timeout. Set `request_errors` to the exception types that mean an API call failed, so that a run stops when the API stays down (see [Scoring](methodology.md#scoring)).
 `Observation.feedback` holds notes for an agent that seems stuck, and `Observation.assist` says whether to include the general tips. The built-in model agents use `user_text` and `read_act_call` (`agents/base.py`) and `system_prompt` (`agents/claude.py`), so that every model gets the same words; new model agents should too.
 An agent can set `trace` on its `AgentDecision` to record what it was asked and answered; see [`data.md`](data.md).
 

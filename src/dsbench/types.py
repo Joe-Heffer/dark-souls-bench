@@ -255,6 +255,7 @@ class AgentDecision:
     cost_usd: float | None = None
     error: str | None = None
     timed_out: bool = False
+    request_failed: bool = False  # the API call failed, so the model was not heard from
     # What was wrong with an action that could not be used. The agent is told.
     rejected: str | None = None
     # What was asked and answered, for analysis only (written to traces/). A

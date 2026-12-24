@@ -70,6 +70,8 @@ Per attempt: outcome, fraction of boss HP removed (lowest boss HP seen), duratio
 
 Attempts that end in a harness error (a lost window or gamepad, for example) are reported but left out of every rate. Errors in the agent do not count as harness errors: they cost it a step.
 
+A failed API call (no credit, a rejected key, a rate limit, a server or network error) also costs a step, but the harness stops the run after 20 of them with no reply from the model in between, counted across attempts. Refusals, unusable replies and timeouts are not failed calls. A reply resets the count and a timeout leaves it as it is. An attempt in which calls failed and the model never replied is a harness error. A run stopped this way has the status `failed` and is not ranked. Attempts that had some replies keep their outcome, so check `invalid_steps` for those just before a stop.
+
 Per boss, over k attempts: pass@1 with a 95% Wilson interval, beaten (any win), best and mean damage, fastest win, deaths.
 
 Gauntlet:
