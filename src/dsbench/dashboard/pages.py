@@ -9,7 +9,7 @@ import streamlit as st
 
 from ..report import assistance_label, fmt_cost, fmt_milestones, fmt_time
 from ..results import load_campaign
-from . import RESULTS_ENV, charts, data
+from . import RESULTS_ENV, charts, data, published
 
 REFRESH_S = 3
 # A model can take a while to answer and a checkpoint to load, so allow for both.
@@ -260,6 +260,11 @@ def inspect(root: Path) -> None:
         return
     left, right = st.columns(2)
     run = runs[left.selectbox("Run", list(runs), format_func=lambda i: runs[i].name)]
+    try:
+        published.fetch_details(run.path)
+    except OSError as exc:
+        st.error(f"Could not download this run: {exc}")
+        return
     files = data.step_files(run)
     if run.simulated:
         st.caption(SIMULATOR_NOTE)
@@ -319,5 +324,7 @@ def main() -> None:
     st.title("Dark Souls Bench")
     root = Path(os.environ.get(RESULTS_ENV, "results"))
     pages = {"Monitor": monitor, "Compare": compare, "Inspect": inspect}
+    if published.is_published():
+        del pages["Monitor"]  # published runs have all finished
     page = st.radio("Page", list(pages), horizontal=True, label_visibility="collapsed")
     pages[page](root)

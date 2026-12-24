@@ -25,6 +25,24 @@ Open `http://<this computer's address>:8501` on the other device. There is no pa
 * **Compare** has the leaderboard (ranked by pass@1, then mean damage, as in `dsbench report`), a grid of runs and bosses, latency against damage, damage taken while thinking or acting (simulator only) and cost against score. Campaigns have their own table.
 * **Inspect** steps through one attempt: HP, actions, the model's reply and prompt, and screenshots.
 
+## Publishing results
+
+The [results page](https://joe-heffer.github.io/dark-souls-bench/results/) of the website has the leaderboard and this dashboard, without the Monitor page. To add finished runs to it:
+
+```bash
+uv run dsbench publish results/<run id>
+```
+
+**Look through the run first.** Everything uploaded is public, including model prompts and replies, and screenshots of the end of each attempt and of campaign events. Screenshots of every step (`--save-frames`) are left out. Simulator and unfinished runs are refused.
+
+The command needs the [GitHub CLI](https://cli.github.com), signed in with write access to the repository. It attaches one zip per run to the GitHub release named `results`, then starts the Docs workflow, which rebuilds the website from those files. No results are committed to the repository.
+
+To withdraw a run, delete its zip from the release and run the Docs workflow again.
+
+To preview the website with the runs in your own results folder, simulator runs included, use `make docs-preview` and open <http://127.0.0.1:8000>.
+
+The published dashboard is the same code, run in the visitor's browser by [stlite](https://github.com/whitphx/stlite). The visitor's browser downloads stlite and Python packages from public CDNs. When Streamlit is upgraded in `uv.lock`, move the stlite version in `src/dsbench/dashboard/site.html` to one with the same Streamlit release.
+
 ## What is compared
 
 Only finished runs are compared. Real-game and simulator runs, HUD and no-HUD runs, and runs with different [assistance](methodology.md#assistance), are never shown together, and gauntlet runs are only compared when they attempted the same bosses the same number of times. Simulator results are never benchmark results.

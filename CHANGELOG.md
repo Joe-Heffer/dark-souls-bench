@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+* Results on the website: a leaderboard page and the dashboard, running in the visitor's browser. `dsbench publish` uploads finished real-game runs to a GitHub release, and `dsbench site` builds the pages. No results are stored in the repository, and CI refuses files over 1 MB.
 * Assistance for every model, described in `docs/methodology.md`: general tips, notes when the agent seems stuck, and 20 steps of history instead of 8. `--no-assistance` turns it off. `run.json` records the version, and reports and the dashboard keep different versions apart.
 * Campaign milestones (bonfire lit, boss reached), which separate runs that defeat no boss. Not yet checked against the real game.
 * `view_change`, `feedback` and `rejected` in step records.

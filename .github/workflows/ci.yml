@@ -25,6 +25,14 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+      - name: No large files in the repository
+        run: |
+          large="$(git ls-files -z | xargs -0 du -b --apparent-size | awk '$1 > 1000000')"
+          if [ -n "$large" ]; then
+            echo "Files over 1 MB do not belong in the repository:" >&2
+            echo "$large" >&2
+            exit 1
+          fi
       - run: uv sync --extra claude --extra dashboard
       - run: uv run ruff check .
       - run: uv run ruff format --check .

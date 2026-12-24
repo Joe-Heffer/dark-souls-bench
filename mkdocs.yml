@@ -74,6 +74,7 @@ plugins:
 
 nav:
   - Home: index.md
+  - Results: results.md
   - Getting Started:
       - Installation & simulator: getting-started.md
       - Windows setup: setup-windows.md
