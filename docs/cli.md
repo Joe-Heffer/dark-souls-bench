@@ -137,3 +137,7 @@ uv run dsbench calibrate --seconds 30
 | `--dsr-config PATH` | built-in | YAML overriding `src/dsbench/backends/dsr/config.yaml`. |
 | `--out DIR` | `calibration` | Output directory for `screen.png` and `regions.png`. |
 | `--seconds N` | `30` | Duration to print live readings. |
+
+## `verify` and `pack`
+
+`dsbench verify <run folder or zip>` checks a run for missing or inconsistent records. `dsbench pack <run folder>` does the same and zips it for [submission](contribute.md).

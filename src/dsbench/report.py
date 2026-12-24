@@ -20,6 +20,8 @@ def agent_label(meta: dict[str, Any]) -> str:
         label = f"{agent['model']} ({agent.get('effort') or 'default'} effort)"
     if not meta.get("show_hud", True):
         label += ", no HUD"
+    if meta.get("submitted_by"):
+        label += f", submitted by {meta['submitted_by']}"
     return str(label)
 
 
@@ -211,7 +213,10 @@ def build_report(root: str | Path) -> str:
             "Runs on the `mock` backend are simulator results, not benchmark results.",
             "",
         ]
-    for group, suffix in ((real, ""), (simulated, " · simulator")):
+    ours = [r for r in real if not r[0].get("submitted_by")]
+    community = [r for r in real if r[0].get("submitted_by")]
+    groups = ((ours, ""), (community, " · community, not verified"), (simulated, " · simulator"))
+    for group, suffix in groups:
         # Nor are runs whose agents had different help.
         for label in sorted({assistance_label(m) for m, _, _ in group}):
             same = [r for r in group if assistance_label(r[0]) == label]

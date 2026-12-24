@@ -75,6 +75,9 @@ plugins:
 nav:
   - Home: index.md
   - Results: results.md
+  - Get involved:
+      - Contribute a run: contribute.md
+      - Support the benchmark: funding.md
   - Getting Started:
       - Installation & simulator: getting-started.md
       - Windows setup: setup-windows.md

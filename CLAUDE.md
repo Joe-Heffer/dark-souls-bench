@@ -11,7 +11,7 @@ Python 3.11+ package (`dsbench`) managed with uv. An evaluation harness that has
 
 ## Layout
 
-* `src/dsbench/`: `runner.py`, `assist.py`, `scoring.py`, `results.py`, `telemetry.py`, `report.py`, `publish.py`, `cli.py`.
+* `src/dsbench/`: `runner.py`, `assist.py`, `scoring.py`, `results.py`, `telemetry.py`, `report.py`, `publish.py`, `verify.py`, `cli.py`.
 * `src/dsbench/agents/`: `claude.py`, `openai.py`, `openai_compat.py`, `openrouter.py`, `scripted.py`, `random_agent.py`.
 * `src/dsbench/backends/`: `mock.py` (simulator) and `dsr/` (real game, Windows only).
 * `src/dsbench/dashboard/`: Streamlit dashboard (`dashboard` extra). Only `data.py` reads files, and it must never block the harness from writing.

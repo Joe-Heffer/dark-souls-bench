@@ -1,0 +1,35 @@
+name: Submit a benchmark run
+description: Send in a run on the real game for the community table
+title: "Run: <model>"
+labels: [submission]
+body:
+  - type: markdown
+    attributes:
+      value: >-
+        Read [Contribute a run](https://joe-heffer.github.io/dark-souls-bench/contribute/) first.
+        Everything in the zip will be public, including model prompts, replies and screenshots.
+  - type: textarea
+    id: archive
+    attributes:
+      label: Run archive
+      description: Drag the zip made by `dsbench pack` here, or link to it if it is over 25 MB.
+    validations:
+      required: true
+  - type: input
+    id: video
+    attributes:
+      label: Video
+      description: A link to an uncut recording of the whole run.
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirm
+      options:
+        - label: I ran this on my own copy of the game and did not touch the controls during play.
+          required: true
+        - label: I did not edit the harness or the results.
+          required: true
+        - label: I agree that these files can be published.
+          required: true
