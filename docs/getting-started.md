@@ -34,6 +34,8 @@ export OPENROUTER_API_KEY=...
 uv run dsbench run --agent openrouter --model anthropic/claude-sonnet-5.6 --only asylum_demon --attempts 1
 ```
 
+* **Other providers:** OpenAI, Gemini, xAI, Mistral, Groq, Together, Fireworks, DeepSeek and OpenAI-compatible servers are listed in [`agents.md`](agents.md#other-providers).
+
 ## Running on the real game
 
 * **Windows:** needs *Dark Souls Remastered*, the ViGEmBus driver and checkpoint saves. See [`setup-windows.md`](setup-windows.md).

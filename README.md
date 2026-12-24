@@ -27,7 +27,7 @@ uv run dsbench report results -o results/REPORT.md
 | Guide | Contents |
 |---|---|
 | [`docs/getting-started.md`](docs/getting-started.md) | Installation, simulator quick start and API credentials |
-| [`docs/agents.md`](docs/agents.md) | Built-in agents (`claude`, `openrouter`, `scripted`, `random`) and custom agents |
+| [`docs/agents.md`](docs/agents.md) | Built-in agents (Claude, OpenAI, Gemini, OpenRouter and other providers, plus baselines) and custom agents |
 | [`docs/cli.md`](docs/cli.md) | Commands and options for `run`, `campaign`, `report`, `dashboard` and `calibrate` |
 | [`docs/methodology.md`](docs/methodology.md) | Episode flow, observations, actions, scoring and campaign rules |
 | [`docs/dashboard.md`](docs/dashboard.md) | Watching runs and comparing results in a browser |
