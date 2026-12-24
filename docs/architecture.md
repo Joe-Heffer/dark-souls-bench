@@ -18,6 +18,8 @@ src/dsbench/
   agents/
     base.py          Agent protocol
     claude.py        Anthropic Messages API agent
+    openai.py        OpenAI Responses API agent
+    openai_compat.py Chat Completions agent and provider table
     openrouter.py    OpenRouter agent
     scripted.py      hand-written baseline agent
     random_agent.py  uniformly random agent

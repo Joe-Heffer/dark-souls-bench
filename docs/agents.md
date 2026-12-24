@@ -8,13 +8,43 @@ Dark Souls Bench evaluates any system that implements the `Agent` protocol. All 
 |---|---|---|
 | `claude` | Claude via the Anthropic API. Defaults to `claude-opus-5-5`; configurable with `--model` and `--effort`. | `uv sync --extra claude`; `ant auth login` or `ANTHROPIC_API_KEY`. |
 | `openrouter` | Any vision-capable, tool-calling model on [OpenRouter](https://openrouter.ai). Pass its id with `--model` (required, e.g. `anthropic/claude-sonnet-5.6`; ids are listed at <https://openrouter.ai/models>). The key and model are checked before the run starts. Cost comes from OpenRouter's usage report. | No extra install; `OPENROUTER_API_KEY`. |
+| `openai` | OpenAI, through the Responses API. Cost is estimated for the models priced in [`openai.py`](../src/dsbench/agents/openai.py). | No extra install; `OPENAI_API_KEY`. |
+| `gemini`, `xai`, `mistral`, `groq`, `together`, `fireworks`, `deepseek` | That provider's OpenAI-compatible Chat Completions API. | No extra install; see [Other providers](#other-providers). |
+| `openai-compatible` | Any other server with a Chat Completions API, at `--base-url`. | No extra install; `OPENAI_COMPATIBLE_API_KEY` if the server needs a key. |
 | `scripted` | Hand-written baseline (lock on, close in, attack twice, roll away, heal when low). | None. |
 | `random` | Uniformly random actions. | None. |
+
+## Other providers
+
+Pass the model id with `--model`, as the provider names it. The model must take images and call tools.
+
+| Agent | API key variable | Default API root |
+|---|---|---|
+| `openai` | `OPENAI_API_KEY` | `https://api.openai.com/v1` |
+| `gemini` | `GEMINI_API_KEY` | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| `xai` | `XAI_API_KEY` | `https://api.x.ai/v1` |
+| `mistral` | `MISTRAL_API_KEY` | `https://api.mistral.ai/v1` |
+| `groq` | `GROQ_API_KEY` | `https://api.groq.com/openai/v1` |
+| `together` | `TOGETHER_API_KEY` | `https://api.together.ai/v1` |
+| `fireworks` | `FIREWORKS_API_KEY` | `https://api.fireworks.ai/inference/v1` |
+| `deepseek` | `DEEPSEEK_API_KEY` | `https://api.deepseek.com` |
+
+* Before a run, these agents send one request with a blank screenshot and the `act` tool, so that a wrong key, model id or parameter stops the run at once. Its cost is small and is not recorded in the results.
+* `--base-url` replaces the default root. The provider's key is sent to whatever address you give.
+* These agents (other than `openai` with a priced model) record token counts but no cost, so `--max-cost` is refused.
+* Local servers such as Ollama, vLLM and LM Studio work through `openai-compatible`:
+
+```bash
+uv run dsbench run --agent openai-compatible --base-url http://localhost:11434/v1 --model <id> --only asylum_demon --attempts 1
+```
+
+* Azure OpenAI's `/openai/v1` endpoint can be used with `openai` and `--base-url`, with the Azure key in `OPENAI_API_KEY`. Amazon Bedrock and Google Vertex AI have no dedicated agent.
+* The adapters are tested against stand-in replies, not against the live services.
 
 ## Effort and latency
 
 * The game runs in real time and does not pause while the model thinks. Higher effort levels think longer, which costs reaction time in a fight.
-* Pass `--effort low|medium|high|xhigh|max` to control reasoning effort. On OpenRouter, `--effort` is sent as `reasoning.effort` (`xhigh` and `max` map to `high`).
+* Pass `--effort low|medium|high|xhigh|max` to control reasoning effort. On OpenRouter, `--effort` is sent as `reasoning.effort` (`xhigh` and `max` map to `high`). The `openai` agent sends it as `reasoning.effort`, and the other providers as `reasoning_effort`, lowered to the highest level the provider takes. Models differ in the levels they accept.
 * Pass `--frames N` to set how many screenshots are sent per request (default `2`): the current one, and others about 0.2 s apart just before it, to show motion.
 * Pass `--decision-timeout` to set how long to wait for a reply (default `10s`). After that the step becomes a `wait` and is counted under timeouts, not invalid steps. Requests are not retried. Raise it for high effort levels or slow models.
 * On Claude, server-side refusal fallbacks are enabled unless `--no-fallbacks` is passed. Models without server-side fallback support (such as `claude-haiku-5-5`) skip that parameter automatically.

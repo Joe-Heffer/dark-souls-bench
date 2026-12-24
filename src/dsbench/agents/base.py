@@ -89,7 +89,7 @@ def require_known_cost(agent: Agent, max_cost_usd: float | None) -> None:
         model = agent.describe().get("model")
         raise ValueError(
             f"no price is known for {model!r}, so a cost cap would never trigger; "
-            "add it to PRICES in agents/claude.py or run without a cap"
+            "run without a cap, or use an agent and model that report cost"
         )
 
 

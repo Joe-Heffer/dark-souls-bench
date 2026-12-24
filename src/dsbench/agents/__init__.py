@@ -37,6 +37,27 @@ def make_agent(name: str, **kwargs: Any) -> Agent:
             frames_in_context=kwargs.get("frames_in_context", 2),
             decision_timeout_s=timeout_s,
         )
+    if name == "openai":
+        from .openai import OpenAIAgent
+
+        return OpenAIAgent(
+            model=kwargs.get("model") or "",
+            effort=kwargs.get("effort"),
+            frames_in_context=kwargs.get("frames_in_context", 2),
+            decision_timeout_s=timeout_s,
+            base_url=kwargs.get("base_url"),
+        )
+    from .openai_compat import PROVIDERS, ChatCompletionsAgent
+
+    if name in PROVIDERS:
+        return ChatCompletionsAgent(
+            PROVIDERS[name],
+            model=kwargs.get("model") or "",
+            effort=kwargs.get("effort"),
+            frames_in_context=kwargs.get("frames_in_context", 2),
+            decision_timeout_s=timeout_s,
+            base_url=kwargs.get("base_url"),
+        )
     raise ValueError(f"unknown agent {name!r}")
 
 

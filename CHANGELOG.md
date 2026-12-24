@@ -10,6 +10,7 @@ All notable changes are recorded here. The format follows
 * Assistance for every model, described in `docs/methodology.md`: general tips, notes when the agent seems stuck, and 20 steps of history instead of 8. `--no-assistance` turns it off. `run.json` records the version, and reports and the dashboard keep different versions apart.
 * Campaign milestones (bonfire lit, boss reached), which separate runs that defeat no boss. Not yet checked against the real game.
 * `view_change`, `feedback` and `rejected` in step records.
+* Agents for OpenAI (Responses API), Gemini, xAI, Mistral, Groq, Together, Fireworks, DeepSeek and any OpenAI-compatible server (`openai-compatible` with `--base-url`).
 * `--launch` for `dsbench run` and `dsbench campaign`: start the real game through Steam, and close it before the player's save is restored.
 * Campaigns start from `saves/new_game.sl2` if it exists, so nobody has to create the character.
 * `dsbench game status`, `close` and `keep-save`, and a `run-benchmark` agent skill, for starting and checking runs without looking at the screen.
