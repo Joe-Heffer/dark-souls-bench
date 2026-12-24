@@ -111,9 +111,9 @@ def cmd_run(args: argparse.Namespace) -> int:
         backend.close()
     score = recorder.finish(results)
     print(
-        f"\n{label}: pass@1 {score.pass_at_1:.0%}, mean damage {score.mean_damage:.0%}, "
-        f"beat {score.bosses_beaten}/{score.bosses_total} bosses "
-        f"(best of {args.attempts}), score {score.score:.1f}"
+        f"\n{label}: score {score.score:.1f}% "
+        f"(pass@1 {score.pass_at_1:.0%}, mean damage {score.mean_damage:.0%}, "
+        f"beat {score.bosses_beaten}/{score.bosses_total} bosses in best of {args.attempts})"
     )
     if score.errors:
         print(f"{score.errors} attempt(s) ended in a harness error and are not scored.")

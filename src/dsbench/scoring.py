@@ -1,12 +1,13 @@
 """Turning attempts into per-boss and gauntlet scores.
 
-* pass@1, the headline, is the mean over bosses of the share of attempts won.
+* Score (0-100%), the headline, is 100 times the mean over bosses of the average
+  attempt score: 1 for a win, half the boss HP removed otherwise. Equivalently,
+  100 * (pass@1 + mean_damage) / 2. It is k-invariant and has a bootstrap CI.
+* pass@1 is the mean over bosses of the share of attempts won.
 * Mean damage is the mean over bosses of the average share of boss HP removed
-  (1 for a win). It separates agents that win equally often.
-* Bosses beaten (pass@k) counts bosses beaten in any attempt, and the 0-100
-  score is 100 times the mean over bosses of (1 if beaten else best damage).
-  Both take the best of k attempts, so they rise with k and only compare
-  between runs with the same k.
+  (1 for a win).
+* Bosses beaten (pass@k) counts bosses beaten in any attempt; it rises with k
+  and only compares between runs with the same k.
 
 Attempts that ended in a harness error say nothing about the agent. They are
 counted, but left out of every rate.
@@ -26,6 +27,11 @@ Interval = tuple[float, float]
 
 Z95 = 1.959964
 BOOTSTRAP_RESAMPLES = 2000
+
+
+def attempt_score(attempt: AttemptResult) -> float:
+    """Score a single valid attempt on [0, 1]: 1 for a win, half the damage fraction otherwise."""
+    return 1.0 if attempt.won else 0.5 * attempt.boss_damage_fraction
 
 
 def wilson_interval(rate: float, n: float) -> Interval | None:
@@ -77,6 +83,7 @@ class BossScore:
     attempts: int  # without harness errors
     wins: int
     beaten: bool
+    score: float
     pass_at_1: float
     best_damage: float
     mean_damage: float
@@ -84,10 +91,6 @@ class BossScore:
     deaths: int
     errors: int
     pass_at_1_ci: Interval | None
-
-    @property
-    def credit(self) -> float:
-        return 1.0 if self.beaten else self.best_damage
 
 
 @dataclass
@@ -105,13 +108,12 @@ class GauntletScore:
     attempts: int
     errors: int
     timeout_steps: int
+    score_ci: Interval | None
     pass_at_1_ci: Interval | None
     mean_damage_ci: Interval | None
 
     def to_dict(self) -> dict[str, Any]:
-        data = asdict(self)
-        data["bosses"] = [asdict(b) | {"credit": b.credit} for b in self.bosses]
-        return data
+        return asdict(self)
 
 
 def _valid(attempts: list[AttemptResult]) -> list[AttemptResult]:
@@ -123,11 +125,13 @@ def score_boss(scenario_id: str, attempts: list[AttemptResult]) -> BossScore:
     wins = [a for a in valid if a.won]
     n = len(valid)
     rate = len(wins) / n if n else 0.0
+    mean_score = sum(attempt_score(a) for a in valid) / n if n else 0.0
     return BossScore(
         scenario_id=scenario_id,
         attempts=n,
         wins=len(wins),
         beaten=bool(wins),
+        score=round(100 * mean_score, 2),
         pass_at_1=rate,
         best_damage=max((a.boss_damage_fraction for a in valid), default=0.0),
         mean_damage=sum(a.boss_damage_fraction for a in valid) / n if n else 0.0,
@@ -141,7 +145,7 @@ def score_boss(scenario_id: str, attempts: list[AttemptResult]) -> BossScore:
 def score_gauntlet(
     results: list[AttemptResult], order: list[str] | None = None, *, bootstrap: bool = True
 ) -> GauntletScore:
-    """Score a run. `bootstrap=False` leaves out `mean_damage_ci`, which is slow to compute."""
+    """Score a run. `bootstrap=False` leaves out bootstrap CIs, which are slow to compute."""
     grouped: dict[str, list[AttemptResult]] = defaultdict(list)
     for r in results:
         grouped[r.scenario_id].append(r)
@@ -151,11 +155,18 @@ def score_gauntlet(
     costs = [r.cost_usd for r in results if r.cost_usd is not None]
     lat = sorted(r.latency_p50_s for r in _valid(results))
     damage = [[a.boss_damage_fraction for a in _valid(grouped.get(i, []))] for i in ids]
+    attempt_scores = [[attempt_score(a) for a in _valid(grouped.get(i, []))] for i in ids]
+    raw_score_ci = bootstrap_interval(attempt_scores) if bootstrap else None
+    score_ci = (
+        (round(raw_score_ci[0] * 100, 2), round(raw_score_ci[1] * 100, 2))
+        if raw_score_ci is not None
+        else None
+    )
     return GauntletScore(
         bosses=bosses,
         bosses_beaten=sum(b.beaten for b in bosses),
         bosses_total=n,
-        score=round(100 * sum(b.credit for b in bosses) / n, 2) if n else 0.0,
+        score=round(sum(b.score for b in bosses) / n, 2) if n else 0.0,
         pass_at_1=round(sum(b.pass_at_1 for b in bosses) / n, 4) if n else 0.0,
         mean_damage=round(sum(b.mean_damage for b in bosses) / n, 4) if n else 0.0,
         deaths=sum(b.deaths for b in bosses),
@@ -165,6 +176,7 @@ def score_gauntlet(
         attempts=sum(b.attempts for b in bosses),
         errors=sum(b.errors for b in bosses),
         timeout_steps=sum(r.timeout_steps for r in results),
+        score_ci=score_ci,
         pass_at_1_ci=pass_rate_interval([(b.wins, b.attempts) for b in bosses]),
         mean_damage_ci=bootstrap_interval(damage) if bootstrap else None,
     )

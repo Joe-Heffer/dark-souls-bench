@@ -76,18 +76,18 @@ Per boss, over k attempts: pass@1 with a 95% Wilson interval, beaten (any win), 
 
 Gauntlet:
 
-* **pass@1** (primary): the mean over bosses of the share of attempts won.
-* **Mean damage**: the mean over bosses of the average share of boss HP removed (1 for a win). It breaks ties, and separates agents that win nothing.
-* Bosses beaten (pass@k), and **score** = 100 × mean over bosses of (1 if beaten else best damage fraction).
+* **Score (0–100%, headline)**: 100 × mean over bosses of the average attempt score, where a win scores `1` and any other attempt scores half the boss HP removed (`0.5 × damage`). Equivalently, `100 × (pass@1 + mean_damage) / 2`. It is $k$-invariant: `0%` means no damage and no wins, `0%–50%` separates partial progress without kills, `50%–100%` reflects consistent wins, and `100%` means beating every boss on every attempt.
+* **pass@1**: the mean over bosses of the share of attempts won.
+* **Mean damage**: the mean over bosses of the average share of boss HP removed (1 for a win).
+* **Bosses beaten (pass@k)**: bosses beaten in any attempt.
 * Total deaths, cost, median latency, timeouts and invalid steps.
 
-Bosses beaten and the score take the best of k attempts, so they rise with k even if the agent plays no better. An agent that wins 20% of its fights has a 49% chance of beating a boss at k = 3. Compare them only between runs with the same k.
+Bosses beaten takes the best of k attempts, so it rises with k even if the agent plays no better. An agent that wins 20% of its fights has a 49% chance of beating a boss at k = 3. Compare it only between runs with the same k.
 
 ### Intervals
 
-* pass@1 for the gauntlet has a 95% Wilson interval over all attempts. This errs on the wide side when some bosses are harder than others. It is left out if any boss has no scored attempt.
-* Mean damage has a 95% bootstrap interval, resampling attempts within each boss. It is too narrow with few attempts, and has no width at all if every attempt on a boss went the same way. Treat it as a guide below about 10 attempts per boss.
-* There is no interval for the score, because resampling cannot go above the best attempt seen.
+* **Score** and **Mean damage** have 95% bootstrap intervals, resampling attempts within each boss. They are too narrow with few attempts, and have no width at all if every attempt on a boss went the same way. Treat them as a guide below about 10 attempts per boss.
+* **pass@1** for the gauntlet has a 95% Wilson interval over all attempts. This errs on the wide side when some bosses are harder than others. It is left out if any boss has no scored attempt.
 * The intervals cover the luck of repeated attempts at these ten bosses. They say nothing about other bosses.
 
 Bosses are scored independently from their own checkpoints, so one hard boss does not block later ones.
