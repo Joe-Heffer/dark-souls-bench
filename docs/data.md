@@ -58,7 +58,7 @@ If a model call raises, the row has `exception` and `message` (and `status_code`
 
 ## Metrics
 
-`metrics` in each attempt, and in a campaign's `summary.json`, holds totals: performed `actions` by type, `tokens` by kind, `errors` by kind, `game_events` by kind, `fallback_models`, `think_s`, `act_s`, `observe_s`, `estus_used`, `lowest_player_hp` and `final_state`. A campaign's `summary.json` also has `milestones`: when each was first reached, in seconds.
+`metrics` in each attempt, and in a campaign's `summary.json`, holds totals: performed `actions` by type, `tokens` by kind, `errors` by kind, `game_events` by kind, `fallback_models`, `think_s`, `act_s`, `observe_s`, `estus_used`, `lowest_player_hp` and `final_state`. A campaign's `summary.json` also has `milestones`: when each was first reached, in seconds. It has `progress` too: `boss_encounters`, `best_boss_damage` (0 to 1), `longest_life_s`, `deaths_per_hour` and `blocked_move_share` (null if the agent never tried to move). See [Campaign](methodology.md#campaign-new-game). Older runs have no `progress`.
 
 `damage_taken`, `healing` and `damage_dealt` are in health bars (1.0 is one full bar) and `damage_taken_steps` and `damage_dealt_steps` count the readings at which HP had dropped. They are worked out from the state before and after each step, so damage healed within one step is missed, and on the real game they inherit any error in reading the bars. They are diagnostics and take no part in scoring.
 

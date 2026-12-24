@@ -290,6 +290,7 @@ def test_a_bonfire_banner_is_told_from_a_victory():
     assert t.update(reading(banner=True), 0) == []  # not an event: it must not cut actions short
     assert t.bonfire_lit
     t = CampaignTracker()
+    t.update(reading(boss=1.0), 0)
     t.update(reading(boss=0.05), 0)
     assert t.update(reading(banner=True), 1) == ["boss_defeated"]
     t.update(reading(banner=True), 3)
@@ -371,5 +372,5 @@ def test_runs_with_different_help_are_ranked_apart(tmp_path, capsys, monkeypatch
     report = build_report(tmp_path)
     for label in ("assistance v1", "no assistance"):
         section = report.split(f"## Campaign (New Game) · simulator · {label}\n")[1]
-        assert "| 1 | " in section.split("\n## ")[0]
-        assert "| 2 | " not in section.split("\n## ")[0]
+        assert "\n| 1 | " in section.split("\n## ")[0]
+        assert "\n| 2 | " not in section.split("\n## ")[0]
