@@ -26,7 +26,7 @@ uv run dsbench run --backend dsr --agent claude --effort low
 
 | Option | Default | Effect |
 |---|---|---|
-| `--agent` | *(required)* | `random`, `scripted`, `claude`, `openai`, `openrouter`, `gemini`, `xai`, `mistral`, `groq`, `together`, `fireworks`, `deepseek` or `openai-compatible`. |
+| `--agent` | *(required)* | `random`, `scripted`, `claude`, `openai`, `openrouter`, `openrouter-decision`, `gemini`, `xai`, `mistral`, `groq`, `together`, `fireworks`, `deepseek` or `openai-compatible`. |
 | `--backend` | `mock` | `mock` (simulator) or `dsr` (real game). |
 | `--scenarios` | `scenarios/gauntlet.yaml` | Path to scenarios YAML. |
 | `--only ID ...` | all | Run only the listed scenario ids. |
@@ -39,7 +39,7 @@ uv run dsbench run --backend dsr --agent claude --effort low
 | `--save-frames` | off | Save every screenshot into the results folder. |
 | `--no-simulated-latency` | off | Simulator only: freeze the simulation while the agent thinks. |
 | `--model ID` | agent default | Model id, as the provider names it. Required for every model-backed agent except `claude`. |
-| `--effort LEVEL` | unset | `low`, `medium`, `high`, `xhigh` or `max`. |
+| `--effort LEVEL` | unset | `low`, `medium`, `high`, `xhigh` or `max`. Not taken by `openrouter-decision`. |
 | `--frames N` | `2` | Screenshots sent per request for model agents: the current one, and others about 0.2 s apart before it. |
 | `--decision-timeout DURATION` | `10s` | Give up on a model reply after this long and wait instead. |
 | `--no-fallbacks` | off | Disable refusal fallbacks. |

@@ -34,6 +34,12 @@ export OPENROUTER_API_KEY=...
 uv run dsbench run --agent openrouter --model anthropic/claude-sonnet-5.6 --only asylum_demon --attempts 1
 ```
 
+* **Decision models on OpenRouter (`--agent openrouter-decision`):** uses the same key, with a decision model's id. See [`agents.md`](agents.md#decision-models).
+
+```bash
+uv run dsbench run --agent openrouter-decision --model typesafe/jev-1.14 --only asylum_demon --attempts 1
+```
+
 * **Other providers:** OpenAI, Gemini, xAI, Mistral, Groq, Together, Fireworks, DeepSeek and OpenAI-compatible servers are listed in [`agents.md`](agents.md#other-providers).
 
 ## Running on the real game
