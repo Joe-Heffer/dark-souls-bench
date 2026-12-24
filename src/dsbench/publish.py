@@ -8,6 +8,8 @@ first and the details of a run only when someone opens it.
 
 from __future__ import annotations
 
+import json
+import re
 import shutil
 import subprocess
 import tempfile
@@ -60,11 +62,29 @@ def check_publishable(run_dir: Path) -> None:
         raise ValueError(f"{run_dir.name}: only finished runs can be published, not {status} ones")
 
 
-def publish(run_dirs: list[Path]) -> None:
+def mark_community(run_dir: Path, user: str) -> None:
+    """Note in run.json who sent a run in, so that it is listed apart."""
+    if not re.fullmatch(r"[A-Za-z0-9-]{1,39}", user):
+        raise ValueError(f"{user!r} is not a GitHub user name")
+    path = run_dir / "run.json"
+    meta = json.loads(path.read_text(encoding="utf-8"))
+    path.write_text(json.dumps(meta | {"submitted_by": user}, indent=2) + "\n", encoding="utf-8")
+
+
+def publish(run_dirs: list[Path], *, submitted_by: str | None = None) -> None:
     """Upload runs to the results release with the GitHub CLI, creating it if needed."""
     runs = [d.resolve() for d in run_dirs]
     for run in runs:
         check_publishable(run)
+    if submitted_by is not None:
+        # Imported here because verify builds on this module.
+        from .verify import verify_run
+
+        for run in runs:
+            if problems := verify_run(run):
+                raise ValueError(f"{run.name}: {'; '.join(problems)}")
+        for run in runs:
+            mark_community(run, submitted_by)
     if shutil.which("gh") is None:
         raise ValueError("publishing needs the GitHub CLI: https://cli.github.com")
     with tempfile.TemporaryDirectory() as tmp:

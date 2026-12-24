@@ -22,6 +22,12 @@ uv run dsbench run --agent claude --only asylum_demon --attempts 1
 uv run dsbench report results -o results/REPORT.md
 ```
 
+## Get involved
+
+* [Contribute a run](docs/contribute.md) with your own copy of the game and API key.
+* [Support the benchmark](docs/funding.md) to pay for API calls.
+* Using a coding agent? Point it at [`AGENTS.md`](AGENTS.md), or at [`llms.txt`](https://joe-heffer.github.io/dark-souls-bench/llms.txt) if it has not cloned the repository.
+
 ## Documentation
 
 The full documentation is published at **<https://joe-heffer.github.io/dark-souls-bench/>**, with the [results and dashboard](https://joe-heffer.github.io/dark-souls-bench/results/).

@@ -20,11 +20,12 @@ from .agents.openai_compat import PROVIDERS
 from .assist import ASSISTANCE_VERSION
 from .backends import make_backend, make_campaign_backend
 from .dashboard import launch
-from .publish import build_site, publish
+from .publish import build_site, pack_run, publish
 from .report import build_report, fmt_milestone, fmt_progress
 from .results import RunRecorder, new_run_id
 from .runner import RequestFailures, RequestsFailingError, run_campaign, run_gauntlet
 from .scenarios import DEFAULT_SCENARIOS, load_scenarios
+from .verify import unpack, verify_run
 
 if TYPE_CHECKING:
     from .backends.dsr.capture import WindowCapture
@@ -43,6 +44,7 @@ AGENTS = [
 NO_MODEL_NEEDED = {"random", "scripted", "claude"}
 # Agents whose endpoint --base-url can change.
 TAKES_BASE_URL = {"openai", *PROVIDERS}
+SUBMIT_URL = "https://github.com/Joe-Heffer/dark-souls-bench/issues/new?template=submit_run.yml"
 
 
 @contextmanager
@@ -118,6 +120,34 @@ def cmd_run(args: argparse.Namespace) -> int:
     if score.errors:
         print(f"{score.errors} attempt(s) ended in a harness error and are not scored.")
     print(f"Results: {recorder.dir}")
+    return 0
+
+
+def _report_checks(run_dir: Path) -> bool:
+    problems = verify_run(run_dir)
+    for problem in problems:
+        print(f"  {problem}")
+    print(f"{run_dir.name}: {'failed' if problems else 'passed'} the checks")
+    return not problems
+
+
+def cmd_verify(args: argparse.Namespace) -> int:
+    path = Path(args.run)
+    if path.suffix == ".zip":
+        try:
+            Path(args.out).mkdir(parents=True, exist_ok=True)
+            path = unpack(path, Path(args.out))
+        except (ValueError, OSError) as exc:
+            raise SystemExit(f"error: {exc}") from exc
+    return 0 if _report_checks(path) else 1
+
+
+def cmd_pack(args: argparse.Namespace) -> int:
+    run_dir = Path(args.run).resolve()
+    if not _report_checks(run_dir):
+        return 1
+    archive = pack_run(run_dir, run_dir.parent)
+    print(f"Attach {archive} to a new issue:\n{SUBMIT_URL}")
     return 0
 
 
@@ -279,7 +309,7 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
 
 def cmd_publish(args: argparse.Namespace) -> int:
     try:
-        publish([Path(run) for run in args.runs])
+        publish([Path(run) for run in args.runs], submitted_by=args.submitted_by)
     except (ValueError, OSError, subprocess.CalledProcessError) as exc:
         raise SystemExit(f"error: {exc}") from exc
     print("Uploaded. The website updates once the Docs workflow has finished.")
@@ -539,7 +569,21 @@ def build_parser() -> argparse.ArgumentParser:
 
     pb = sub.add_parser("publish", help="upload finished real-game runs for the website")
     pb.add_argument("runs", nargs="+", metavar="RUN_DIR", help="e.g. results/<run id>")
+    pb.add_argument(
+        "--submitted-by",
+        metavar="GITHUB_USER",
+        help="someone else ran these: check them and list them as community runs",
+    )
     pb.set_defaults(func=cmd_publish)
+
+    vf = sub.add_parser("verify", help="check a run, or a zip sent in by someone else")
+    vf.add_argument("run", metavar="RUN_DIR_OR_ZIP")
+    vf.add_argument("-o", "--out", default="submissions", help="where to unpack a zip")
+    vf.set_defaults(func=cmd_verify)
+
+    pk = sub.add_parser("pack", help="check a run and zip it, to send it in")
+    pk.add_argument("run", metavar="RUN_DIR")
+    pk.set_defaults(func=cmd_pack)
 
     si = sub.add_parser("site", help="build the website's leaderboard and static dashboard")
     si.add_argument("results", nargs="?", default="results")
