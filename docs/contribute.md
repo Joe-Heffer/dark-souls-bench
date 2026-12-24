@@ -17,6 +17,8 @@ Clone https://github.com/Joe-Heffer/dark-souls-bench and follow
 .claude/skills/contribute-run/SKILL.md to help me contribute a benchmark run.
 ```
 
+Agents can also start from [`llms.txt`](llms.txt), or from [`AGENTS.md`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/AGENTS.md) once they have cloned the repository.
+
 ## Or do it yourself
 
 Start with a **campaign** run. It begins at New Game, so you need no checkpoint saves.

@@ -1,0 +1,28 @@
+# Dark Souls Bench
+
+> An evaluation harness in which AI models fight the bosses of Dark Souls Remastered in real time, from screenshots, through a virtual gamepad. Anyone who owns the game can contribute a run with their own API key.
+
+Simulator results are never benchmark results. Never edit results, the harness or the scenarios to pass the checks. Agree a spending limit with the person before making paid API calls, and never ask for an API key in chat.
+
+To help someone contribute, clone https://github.com/Joe-Heffer/dark-souls-bench and follow .claude/skills/contribute-run/SKILL.md.
+
+## Contributing
+
+- [Contribute a run](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/contribute.md): requirements, commands, submission and checks
+- [Contribute-run skill](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/.claude/skills/contribute-run/SKILL.md): steps for an agent helping a person
+- [Agent instructions](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/AGENTS.md): which file to read for each task
+- [Code and docs](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/CONTRIBUTING.md): setup, checks and pull requests
+
+## Setup and use
+
+- [Getting started](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/getting-started.md): installation, simulator and API keys
+- [Windows](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/setup-windows.md): running on the real game
+- [Linux](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/setup-linux.md): running under Proton and Hyprland
+- [Agents](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/agents.md): supported model providers
+- [CLI reference](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/cli.md): commands and options
+
+## Optional
+
+- [Methodology](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/methodology.md): scoring rules
+- [Recorded data](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/data.md): fields in a run folder
+- [Funding](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/funding.md): paying for API calls

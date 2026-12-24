@@ -2,6 +2,8 @@
 
 Thanks for helping with Dark Souls Bench.
 
+To send in a benchmark run rather than code, see [Contribute a run](docs/contribute.md). Coding agents should start at [`AGENTS.md`](AGENTS.md).
+
 ## Setup
 
 You need Python 3.11 or later and [uv](https://docs.astral.sh/uv/).

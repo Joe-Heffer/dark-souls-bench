@@ -7,7 +7,7 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
-* Community runs: `dsbench pack` and `dsbench verify` check a run before it is sent in or published, `publish --submitted-by` lists it in a separate table, and a `contribute-run` agent skill helps contributors. A funding page and GitHub Sponsors button.
+* Community runs: `dsbench pack` and `dsbench verify` check a run before it is sent in or published, `publish --submitted-by` lists it in a separate table, and a `contribute-run` agent skill helps contributors. A funding page and GitHub Sponsors button. `AGENTS.md` and `llms.txt` point coding agents at the right instructions.
 * A run stops after 20 failed API calls in a row, and is marked `failed` so that it is not ranked.
 * Results on the website: a leaderboard page and the dashboard, running in the visitor's browser. `dsbench publish` uploads finished real-game runs to a GitHub release, and `dsbench site` builds the pages. No results are stored in the repository, and CI refuses files over 1 MB.
 * `openrouter-decision` agent: play with a decision model such as `typesafe/jev-1.14` through OpenRouter's Decisions API. The model answers multiple-choice questions about the screen, and the answers make one action per step.

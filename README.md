@@ -26,6 +26,7 @@ uv run dsbench report results -o results/REPORT.md
 
 * [Contribute a run](docs/contribute.md) with your own copy of the game and API key.
 * [Support the benchmark](docs/funding.md) to pay for API calls.
+* Using a coding agent? Point it at [`AGENTS.md`](AGENTS.md), or at [`llms.txt`](https://joe-heffer.github.io/dark-souls-bench/llms.txt) if it has not cloned the repository.
 
 ## Documentation
 
