@@ -22,18 +22,9 @@ def _theme() -> charts.Theme:
     return charts.DARK if st.context.theme.type == "dark" else charts.LIGHT
 
 
-@st.cache_data(max_entries=2000, show_spinner=False)
-def _read(path: str, size: int, modified_ns: int) -> list[data.Row]:
-    """A file's rows, read again only when it changes."""
-    return data.read_jsonl(Path(path))
-
-
-def _rows(path: Path) -> list[data.Row]:
-    try:
-        info = path.stat()
-    except OSError:
-        return []
-    return _read(str(path), info.st_size, info.st_mtime_ns)
+@st.cache_resource(show_spinner=False)
+def _files() -> data.JsonlCache:
+    return data.JsonlCache()
 
 
 @st.cache_data(max_entries=500, show_spinner=False)
@@ -76,7 +67,7 @@ def monitor(root: Path) -> None:
         key="monitor_run",
     )
     run = runs[0] if choice == LATEST else by_id[choice]
-    steps = {key: _rows(path) for key, path in data.step_files(run).items()}
+    steps = {key: _files().read(path) for key, path in data.step_files(run).items()}
     live = data.live_view(run, steps)
 
     st.subheader(run.name)
@@ -279,7 +270,7 @@ def inspect(root: Path) -> None:
         return data.attempt_name(run, key) + ending
 
     key = right.selectbox("Attempt", list(files), format_func=describe)
-    steps = _rows(files[key])
+    steps = _files().read(files[key])
     if not steps:
         st.info("This attempt has no recorded steps.")
         return
@@ -303,8 +294,7 @@ def inspect(root: Path) -> None:
     if step.get("error"):
         left.error("This step was invalid.")
         left.text(step["error"])
-    traces = _rows(run.path / "traces" / f"{key}.jsonl")
-    trace = next((t for t in traces if t.get("step") == number), None)
+    trace = data.find_step(run.path / "traces" / f"{key}.jsonl", number)
     if trace:
         left.markdown("**Reply**")
         left.code(data.reply_text(trace), language=None, wrap_lines=True)

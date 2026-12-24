@@ -47,6 +47,7 @@ All notable changes are recorded here. The format follows
 * Linux: the game window is focused with Hyprland's Lua dispatcher (0.55+), falling back to `focuswindow`.
 * Roll is now on B, matching the game's default layout (A is interact); fog gates are entered with the new `interact` action.
 * Wider ruff rule set (`SIM`, `RUF`, `PT`, `C4`, `PTH`).
+* The dashboard is much faster, most of all with long attempts and many runs. Charts are sent as Arrow data, only new lines of growing files are parsed, runs are read again only when they change, and the bootstrap interval, which it does not show, is no longer computed.
 
 ### Fixed
 * `menus.quit_to_title` opened the Status page instead of quitting. The harness now also checks that it reached the title screen, and tries again if not. `menus.load_game` is gone: the harness presses A until the health bar appears.
