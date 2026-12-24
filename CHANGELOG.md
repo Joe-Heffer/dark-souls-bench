@@ -7,6 +7,9 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+* `--launch` for `dsbench run` and `dsbench campaign`: start the real game through Steam, and close it before the player's save is restored.
+* Campaigns start from `saves/new_game.sl2` if it exists, so nobody has to create the character.
+* `dsbench game status`, `close` and `keep-save`, and a `run-benchmark` agent skill, for starting and checking runs without looking at the screen.
 * `dsbench xray`: read the running game's engine state (characters, positions, animations, camera) and control the game from other programs over local HTTP. Never used by benchmark runs.
 * A `dsr-xray` agent skill (`.claude/skills/`) for controlling the game with `dsbench xray`.
 * `dsbench dashboard` (`dashboard` extra): a local web page for watching a run as it happens, comparing finished runs and stepping through attempts.
@@ -37,6 +40,9 @@ All notable changes are recorded here. The format follows
 * Wider ruff rule set (`SIM`, `RUF`, `PT`, `C4`, `PTH`).
 
 ### Fixed
+* `menus.quit_to_title` opened the Status page instead of quitting. The harness now also checks that it reached the title screen, and tries again if not. `menus.load_game` is gone: the harness presses A until the health bar appears.
+* The player's health and stamina always read 0% on the real game: the screen regions were off the bars, and the colour thresholds too bright for the HUD.
+* One failed capture while the game window was opening switched the whole run to capturing the screen area, which can include notifications.
 * `dsbench report` no longer scores and ranks unfinished runs, which counted bosses they had not reached as zero. They are listed separately with their status and progress.
 * `dsbench report` ranks simulator and real-game runs in separate tables.
 * `campaign --max-cost` never triggered for models without a known price, including `claude-opus-5-6` and `claude-sonnet-5-6`. Those two are now priced, and a cap on an unpriced model is refused before the run starts.

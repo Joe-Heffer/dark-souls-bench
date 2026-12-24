@@ -25,6 +25,9 @@ if TYPE_CHECKING:
 
 log = logging.getLogger(__name__)
 
+# A window that is still opening can fail once or twice.
+WINDOW_CAPTURE_TRIES = 5
+
 APP_ID = "570940"
 DEFAULT_WINDOW_CLASS = f"steam_app_{APP_ID}"
 PREFIX_SAVE_PATH = (
@@ -80,6 +83,7 @@ class HyprlandWindow:
         self.title = title
         self.window_class = window_class
         self.window_capture = True  # until grim turns out not to support it
+        self._failed_captures = 0
         deadline = time.monotonic() + wait_s
         while True:
             try:
@@ -103,6 +107,14 @@ class HyprlandWindow:
         except subprocess.CalledProcessError:
             _run(["hyprctl", "dispatch", "focuswindow", address])
 
+    def close(self) -> None:
+        """Ask the game's window to close."""
+        address = f"address:{self._find()['address']}"
+        try:
+            _run(["hyprctl", "dispatch", f'hl.dsp.window.close({{ window = "{address}" }})'])
+        except subprocess.CalledProcessError:
+            _run(["hyprctl", "dispatch", "closewindow", address])
+
     def is_focused(self) -> bool:
         # `activewindow` is empty on an empty workspace, unlike focusHistoryID.
         active: dict[str, Any] = json.loads(_run(["hyprctl", "activewindow", "-j"]))
@@ -119,12 +131,16 @@ class HyprlandWindow:
         if not self.window_capture or not stable_id:
             return None
         try:
-            return self._grim("-T", str(stable_id))
+            img = self._grim("-T", str(stable_id))
         except subprocess.CalledProcessError:
             self._find()  # a closed game is an error, not a missing feature
-            log.warning("grim cannot capture single windows; capturing the screen area instead")
-            self.window_capture = False
+            self._failed_captures += 1
+            if self._failed_captures >= WINDOW_CAPTURE_TRIES:
+                log.warning("grim cannot capture single windows; capturing the screen area instead")
+                self.window_capture = False
             return None
+        self._failed_captures = 0
+        return img
 
     def grab_region(self) -> Image:
         """Capture the screen area where the window is, with anything drawn over it."""

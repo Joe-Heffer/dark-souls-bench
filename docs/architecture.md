@@ -24,7 +24,7 @@ src/dsbench/
     base.py          GameBackend protocol
     mock.py          gauntlet simulator
     mock_campaign.py campaign simulator
-    dsr/             real-game backend (capture, gamepad, pixels, saves, memory, linux)
+    dsr/             real-game backend (capture, gamepad, pixels, saves, memory, linux, game, control)
 scenarios/
   gauntlet.yaml      the ten boss scenarios
 saves/               checkpoint saves (not committed; see saves/README.md)

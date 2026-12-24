@@ -40,9 +40,15 @@ def _is_red(p: tuple[int, int, int]) -> bool:
     return r > 90 and r > 2 * g and r > 2 * b
 
 
-def _is_green(p: tuple[int, int, int]) -> bool:
+def _is_player_hp(p: tuple[int, int, int]) -> bool:
+    """The player's health bar, which the HUD can draw much darker than a banner."""
     r, g, b = p[:3]
-    return g > 80 and g > 1.4 * r and g > 1.4 * b
+    return r > 45 and r > 2 * g and r > 2 * b
+
+
+def _is_player_stamina(p: tuple[int, int, int]) -> bool:
+    r, g, b = p[:3]
+    return g > 40 and g > 1.25 * r and g > 1.25 * b
 
 
 def _is_gold(p: tuple[int, int, int]) -> bool:
@@ -110,12 +116,23 @@ class PixelReading:
 
 def read_pixels(img: Image, cfg: PixelConfig) -> PixelReading:
     return PixelReading(
-        player_hp=bar_fraction(img, cfg.player_hp, _is_red),
-        player_stamina=bar_fraction(img, cfg.player_stamina, _is_green),
+        player_hp=bar_fraction(img, cfg.player_hp, _is_player_hp),
+        player_stamina=bar_fraction(img, cfg.player_stamina, _is_player_stamina),
         boss_hp=bar_fraction(img, cfg.boss_hp, _is_red),
         death_banner=colour_ratio(img, cfg.death_banner, _is_red) >= cfg.banner_ratio,
         victory_banner=colour_ratio(img, cfg.victory_banner, _is_gold) >= cfg.banner_ratio,
     )
+
+
+def is_title_screen(img: Image) -> bool:
+    """Whether the title screen is showing: its white logo on black, with or without the menu."""
+
+    def share(region: Region, test: Callable[[int], bool]) -> float:
+        raw = _crop(img, region).convert("L").tobytes()
+        return sum(1 for v in raw if test(v)) / len(raw)
+
+    logo = share((0.09, 0.36, 0.92, 0.55), lambda v: v > 200)
+    return 0.2 < logo < 0.4 and share((0.0, 0.0, 1.0, 0.3), lambda v: v < 25) > 0.9
 
 
 def draw_regions(img: Image, cfg: PixelConfig) -> Image:

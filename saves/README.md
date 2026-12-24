@@ -27,6 +27,17 @@ All checkpoints use the same character so that bosses differ, not builds:
 
 The table is a starting proposal; change it if needed, but record the version used with any published results.
 
+## Making the campaign save
+
+`dsbench campaign` starts from `new_game.sl2` if it is here. Make it once:
+
+1. Without the file here, run `uv run dsbench campaign --backend dsr --launch --agent scripted --budget 1m`. This moves your own save aside.
+2. When it asks for the character, set *System → Network settings → Launch setting* to offline, then create the standard character and skip the cutscenes.
+3. Without moving, quit to the title screen (this saves the game) and run `uv run dsbench game keep-save new_game` in another terminal.
+4. Press Ctrl+C in the first terminal. The game closes and your own save is restored.
+
+The save also holds the game's options, so leave the HUD on.
+
 ## Making a checkpoint
 
 1. Play to the boss with the standard character and rest at the nearest bonfire.

@@ -88,7 +88,7 @@ Bosses are scored independently from their own checkpoints, so one hard boss doe
 A second, separate track: the agent plays from a brand-new character instead of from boss checkpoints.
 
 1. The harness moves the player's save aside (it is backed up and restored at the end), so New Game uses an empty slot.
-2. The standard character (Knight, no gift, default appearance) is created by the `menus.new_game` sequence in the backend config, or by a person who then presses Enter to hand over. The clock starts at handover.
+2. The run starts from the standard character (Knight, no gift, default appearance) in the first cell. This is loaded from `campaign_save` (`saves/new_game.sl2`) if that file exists. Otherwise the character is created by the `menus.new_game` sequence in the backend config, or by a person who then presses Enter to hand over. The clock starts at handover.
 3. The agent plays in real time. Dying returns the character to the last bonfire and does not end the run.
 4. The run ends at the time budget (`--budget`, default 2 hours), the step limit or the cost cap (`--max-cost`).
 

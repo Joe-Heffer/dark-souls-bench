@@ -8,6 +8,7 @@ The command-line tool is `dsbench`, run via `uv run dsbench <command>`. Pass `-v
 |---|---|
 | `dsbench run` | Run an agent through the boss gauntlet. |
 | `dsbench campaign` | Play from New Game for a time budget. |
+| `dsbench game` | Check on or close the real game, or keep a save as a checkpoint. |
 | `dsbench report` | Build a Markdown leaderboard from a results directory. |
 | `dsbench dashboard` | Watch runs and compare results in a browser. |
 | `dsbench calibrate` | Check screen regions against the running game. |
@@ -43,6 +44,7 @@ uv run dsbench run --backend dsr --agent claude --effort low
 | `--no-fallbacks` | off | Disable refusal fallbacks. |
 | `--thinking-summaries` | off | `claude` only: record summaries of the model's thinking in `traces/`. May add latency. |
 | `--dsr-config PATH` | built-in | YAML overriding `src/dsbench/backends/dsr/config.yaml`. |
+| `--launch` | off | `dsr` backend: start the game through Steam, and close it at the end before your save is restored. The game must not be running already. |
 
 See [`data.md`](data.md) for what a run records.
 
@@ -55,12 +57,24 @@ uv run dsbench campaign --agent scripted --budget 30m
 uv run dsbench campaign --backend dsr --agent claude --model claude-haiku-5-5 --budget 2h --max-cost 20
 ```
 
-Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--decision-timeout`, `--no-fallbacks`, `--thinking-summaries` and `--dsr-config` options as `dsbench run`, plus:
+Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--decision-timeout`, `--no-fallbacks`, `--thinking-summaries`, `--dsr-config` and `--launch` options as `dsbench run`, plus:
 
 | Option | Default | Effect |
 |---|---|---|
 | `--budget DURATION` | `2h` | Time budget (`90`, `90s`, `10m`, `2h`, `1h30m`). |
 | `--max-cost USD` | unset | Stop once estimated API spend reaches this amount. Refused if the model's price is not known. Replies that time out may still be billed, but their cost is not known and not counted. |
+
+With `saves/new_game.sl2` in place (see [`saves/README.md`](../saves/README.md)), a campaign with `--launch` needs nobody at the keyboard.
+
+## `dsbench game`
+
+Short commands for the real game. None of them needs a controller or reads the game's memory.
+
+| Command | Effect |
+|---|---|
+| `dsbench game status` | Print one line, such as `game=in_play hp=100% stamina=92% save=benchmark campaign_save=yes`. `game` is `closed`, `starting`, `title`, `in_play` or `other` (loading, a menu, a cutscene, or the HUD is off). `save` says whose save is in the game's folder. |
+| `dsbench game close` | Close the game and wait for it to exit. |
+| `dsbench game keep-save NAME` | Copy the game's current save to `saves/NAME.sl2`. `--force` replaces an existing one. |
 
 ## `dsbench report`
 

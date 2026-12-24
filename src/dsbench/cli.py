@@ -54,7 +54,7 @@ def cmd_run(args: argparse.Namespace) -> int:
     if args.backend == "mock":
         backend = make_backend("mock", seed=args.seed)
     else:
-        backend = make_backend("dsr", config=args.dsr_config)
+        backend = make_backend("dsr", config=args.dsr_config, launch=args.launch)
 
     meta = {
         "agent": agent.describe(),
@@ -174,7 +174,7 @@ def cmd_campaign(args: argparse.Namespace) -> int:
         backend = make_campaign_backend("mock", seed=args.seed)
     else:
         backend = make_campaign_backend(
-            "dsr", config=args.dsr_config, manual_start=_wait_for_player
+            "dsr", config=args.dsr_config, manual_start=_wait_for_player, launch=args.launch
         )
     meta = {
         "mode": "campaign",
@@ -279,6 +279,33 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_game_status(args: argparse.Namespace) -> int:
+    from .backends.dsr.control import status
+
+    print(status(args.dsr_config))
+    return 0
+
+
+def cmd_game_close(args: argparse.Namespace) -> int:
+    from .backends.dsr import game
+    from .backends.dsr.backend import load_config
+
+    cfg = load_config(args.dsr_config)
+    closed = game.close(cfg["window_title"], cfg.get("window_class") or "")
+    print("closed" if closed else "still running")
+    return 0 if closed else 1
+
+
+def cmd_game_keep_save(args: argparse.Namespace) -> int:
+    from .backends.dsr.control import keep_save
+
+    try:
+        print(f"saved {keep_save(args.name, args.dsr_config, force=args.force)}")
+    except (RuntimeError, OSError) as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    return 0
+
+
 def cmd_xray_state(args: argparse.Namespace) -> int:
     from .xray.engine import GameGone, SignatureError
     from .xray.process import GameNotFound, ReadError
@@ -371,6 +398,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="dsbench", description=__doc__)
     p.add_argument("-v", "--verbose", action="store_true")
     sub = p.add_subparsers(dest="command", required=True)
+    launch_help = "dsr backend: start the game through Steam, and close it at the end"
 
     r = sub.add_parser("run", help="run an agent through the boss gauntlet")
     r.add_argument("--agent", choices=AGENTS, required=True)
@@ -398,6 +426,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="claude agent only: record summaries of the model's thinking (may add latency)",
     )
     r.add_argument("--dsr-config", help="YAML overriding backends/dsr/config.yaml")
+    r.add_argument("--launch", action="store_true", help=launch_help)
     r.set_defaults(func=cmd_run)
 
     cg = sub.add_parser("campaign", help="play from New Game for a time budget")
@@ -427,6 +456,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="claude agent only: record summaries of the model's thinking (may add latency)",
     )
     cg.add_argument("--dsr-config", help="YAML overriding backends/dsr/config.yaml")
+    cg.add_argument("--launch", action="store_true", help=launch_help)
     cg.set_defaults(func=cmd_campaign)
 
     rep = sub.add_parser("report", help="build a Markdown leaderboard from results")
@@ -449,6 +479,19 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--out", default="calibration")
     c.add_argument("--seconds", type=int, default=30)
     c.set_defaults(func=cmd_calibrate)
+
+    g = sub.add_parser("game", help="check, close or keep a save from the real game")
+    gsub = g.add_subparsers(dest="game_command", required=True)
+    gs = gsub.add_parser("status", help="print one line on what the game is showing")
+    gs.set_defaults(func=cmd_game_status)
+    gc = gsub.add_parser("close", help="close the game and wait for it to exit")
+    gc.set_defaults(func=cmd_game_close)
+    gk = gsub.add_parser("keep-save", help="copy the game's current save to the checkpoints")
+    gk.add_argument("name", help="e.g. new_game, or a scenario id")
+    gk.add_argument("--force", action="store_true", help="replace an existing checkpoint")
+    gk.set_defaults(func=cmd_game_keep_save)
+    for command in (gs, gc, gk):
+        command.add_argument("--dsr-config", help="YAML overriding backends/dsr/config.yaml")
 
     x = sub.add_parser("xray", help="read the game engine's state and control the game")
     xsub = x.add_subparsers(dest="xray_command", required=True)
@@ -475,6 +518,8 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if getattr(args, "agent", None) == "openrouter" and not args.model:
         parser.error("--agent openrouter needs --model, e.g. anthropic/claude-sonnet-5.6")
+    if getattr(args, "launch", False) and args.backend != "dsr":
+        parser.error("--launch needs --backend dsr")
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(message)s")
     return int(args.func(args))
 
