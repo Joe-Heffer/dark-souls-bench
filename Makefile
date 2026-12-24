@@ -1,4 +1,4 @@
-.PHONY: install lint format typecheck test cov smoke build check
+.PHONY: install lint format typecheck test cov smoke build docs docs-serve check
 
 install:
 	uv sync --extra claude --extra dashboard
@@ -27,5 +27,11 @@ smoke:
 
 build:
 	uv build
+
+docs:
+	uv run --group docs mkdocs build --strict
+
+docs-serve:
+	uv run --group docs mkdocs serve
 
 check: lint typecheck cov
