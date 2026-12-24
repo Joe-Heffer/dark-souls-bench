@@ -121,6 +121,10 @@ def _campaign_section(runs: list[Run], suffix: str) -> list[str]:
     return out
 
 
+def _fmt_score(v: float, ci: Interval | None) -> str:
+    return f"{v:.1f}%" + (f" ({ci[0]:.1f}%–{ci[1]:.1f}%)" if ci else "")
+
+
 def _gauntlet_section(runs: list[Run], suffix: str) -> list[str]:
     rows = []
     for meta, attempts, path in runs:
@@ -130,24 +134,26 @@ def _gauntlet_section(runs: list[Run], suffix: str) -> list[str]:
         rows.append((meta, score, path))
     if not rows:
         return []
-    rows.sort(key=lambda r: (-r[1].pass_at_1, -r[1].mean_damage))
+    rows.sort(key=lambda r: (-r[1].score, -r[1].pass_at_1, -r[1].mean_damage))
 
     out = [f"## Boss gauntlet{suffix}", ""]
     out += [
-        "Ranked by pass@1, then mean damage, with 95% intervals in brackets. Bosses beaten and "
-        "score take the best of k attempts, so compare them only between runs with the same k. "
-        "Attempts that ended in a harness error are left out of every rate.",
+        "Ranked by Score (0–100%: 100% for a win, half the boss HP removed otherwise, averaged "
+        "over attempts and bosses), with 95% intervals in brackets. Bosses beaten takes the best "
+        "of k attempts, so compare it only between runs with the same k. Attempts that ended in "
+        "a harness error are left out of every rate.",
         "",
-        "| Rank | Agent | Backend | pass@1 | Mean damage | Bosses beaten | Score | k | Errors "
+        "| Rank | Agent | Backend | Score | pass@1 | Mean damage | Bosses beaten | k | Errors "
         "| Deaths | p50 latency | Timeouts | Invalid steps | Cost | Run |",
         "|---:|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---|",
     ]
     for i, (meta, s, path) in enumerate(rows, 1):
         out.append(
             f"| {i} | {agent_label(meta)} | {meta.get('backend', '?')} "
+            f"| {_fmt_score(s.score, s.score_ci)} "
             f"| {_fmt_rate(s.pass_at_1, s.pass_at_1_ci)} "
             f"| {_fmt_rate(s.mean_damage, s.mean_damage_ci)} "
-            f"| {s.bosses_beaten}/{s.bosses_total} | {s.score:.1f} "
+            f"| {s.bosses_beaten}/{s.bosses_total} "
             f"| {meta.get('attempts_per_boss', '?')} | {s.errors} | {s.deaths} "
             f"| {s.latency_p50_s:.2f}s | {s.timeout_steps} | {s.invalid_steps} "
             f"| {fmt_cost(s.total_cost_usd)} | `{path.name}` |"
@@ -157,13 +163,15 @@ def _gauntlet_section(runs: list[Run], suffix: str) -> list[str]:
     for meta, s, path in rows:
         out += [f"### {agent_label(meta)} · `{path.name}`", ""]
         out.append(
-            "| Boss | Beaten | Wins | pass@1 | Best damage | Mean damage | Fastest win | Errors |"
+            "| Boss | Beaten | Score | Wins | pass@1 | Best damage | Mean damage "
+            "| Fastest win | Errors |"
         )
-        out.append("|---|:---:|---:|---:|---:|---:|---:|---:|")
+        out.append("|---|:---:|---:|---:|---:|---:|---:|---:|---:|")
         for b in s.bosses:
             fastest = f"{b.best_win_time_s:.0f}s" if b.best_win_time_s is not None else "–"
             out.append(
-                f"| {b.scenario_id} | {'✓' if b.beaten else '✗'} | {b.wins}/{b.attempts} "
+                f"| {b.scenario_id} | {'✓' if b.beaten else '✗'} | {b.score:.1f}% "
+                f"| {b.wins}/{b.attempts} "
                 f"| {_fmt_rate(b.pass_at_1, b.pass_at_1_ci)} "
                 f"| {b.best_damage:.0%} | {b.mean_damage:.0%} | {fastest} | {b.errors} |"
             )

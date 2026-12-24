@@ -8,6 +8,7 @@ from dsbench.report import build_report
 from dsbench.results import RunRecorder, load_run
 from dsbench.runner import run_attempt, run_gauntlet
 from dsbench.scoring import (
+    attempt_score,
     bootstrap_interval,
     pass_rate_interval,
     score_gauntlet,
@@ -27,12 +28,26 @@ def test_scoring_pass_at_k_and_partial_credit():
         _attempt("b", "died", 0.3, 1),
         _attempt("b", "timeout", 0.6, 2),
     ]
+    assert attempt_score(results[0]) == pytest.approx(0.25)
+    assert attempt_score(results[1]) == 1.0
     s = score_gauntlet(results, order=["a", "b", "c"])
     assert s.bosses_beaten == 1
     assert s.bosses_total == 3
-    assert s.score == round(100 * (1 + 0.6 + 0) / 3, 2)
+    # Boss a: mean(0.25, 1.0) = 0.625 -> 62.5
+    # Boss b: mean(0.15, 0.30) = 0.225 -> 22.5
+    # Boss c: 0.0
+    assert s.bosses[0].score == 62.5
+    assert s.bosses[1].score == 22.5
+    assert s.bosses[2].score == 0.0
+    assert s.score == round((62.5 + 22.5 + 0.0) / 3, 2)
     assert s.pass_at_1 == round((0.5 + 0 + 0) / 3, 4)
+    assert s.score == pytest.approx(100 * (s.pass_at_1 + s.mean_damage) / 2, abs=0.02)
+    assert s.score_ci is None  # boss c has 0 attempts
     assert s.deaths == 2
+
+    s_ab = score_gauntlet(results, order=["a", "b"])
+    assert s_ab.score_ci is not None
+    assert s_ab.score_ci[0] <= s_ab.score <= s_ab.score_ci[1]
 
 
 def test_scripted_beats_random_on_mock(scenarios):

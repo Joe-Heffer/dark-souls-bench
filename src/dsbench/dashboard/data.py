@@ -359,15 +359,16 @@ def live_view(run: Run, steps_by_attempt: dict[str, list[Row]]) -> Live:
 
 def leaderboard(runs: list[Run]) -> list[Row]:
     scored = sorted(
-        ((r, r.score) for r in runs), key=lambda x: (-x[1].pass_at_1, -x[1].mean_damage)
+        ((r, r.score) for r in runs),
+        key=lambda x: (-x[1].score, -x[1].pass_at_1, -x[1].mean_damage),
     )
     return [
         {
             "Run": r.name,
+            "Score": s.score,
             "pass@1": s.pass_at_1,
             "Mean damage": s.mean_damage,
             "Bosses beaten": f"{s.bosses_beaten}/{s.bosses_total}",
-            "Score": s.score,
             "Attempts won": f"{sum(b.wins for b in s.bosses)}/{s.attempts}",
             "Errors": s.errors,
             "Latency p50 (s)": s.latency_p50_s,

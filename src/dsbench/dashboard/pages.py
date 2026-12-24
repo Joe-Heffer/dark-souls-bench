@@ -184,7 +184,8 @@ def _compare_gauntlets(runs: list[data.Run]) -> None:
     rates = {"pass@1": percent, "Mean damage": percent}
     st.dataframe(board, hide_index=True, width="stretch", column_config=rates)
     st.caption(
-        "Ranked by pass@1, then mean damage. Attempts that ended in a harness error are "
+        "Ranked by Score (0–100%: 100% for a win, half the boss HP removed otherwise). "
+        "Attempts that ended in a harness error are "
         "left out of every rate. Each boss gets only a few attempts, so small differences "
         "between runs are mostly chance. Times are UTC."
     )
