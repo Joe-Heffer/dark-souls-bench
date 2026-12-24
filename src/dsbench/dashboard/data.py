@@ -7,10 +7,14 @@ cannot stop the harness from writing to it (on Windows, some readers would).
 from __future__ import annotations
 
 import json
+import re
+import threading
 import time
+from collections import OrderedDict
 from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 
@@ -22,21 +26,103 @@ from ..types import AttemptResult, GameState
 Row = dict[str, Any]
 
 
-def read_jsonl(path: Path) -> list[Row]:
-    """The rows of a JSONL file, skipping a last line that is still being written."""
-    try:
-        text = path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return []
+def _parse_rows(content: bytes) -> list[Row]:
     rows = []
-    for line in text.splitlines():
+    for line in content.splitlines():
         try:
-            row = json.loads(line)
+            row = json.loads(line.decode("utf-8", errors="replace"))
         except json.JSONDecodeError:
             continue
         if isinstance(row, dict):
             rows.append(row)
     return rows
+
+
+def read_jsonl(path: Path) -> list[Row]:
+    """The rows of a JSONL file, skipping a last line that is still being written."""
+    try:
+        return _parse_rows(path.read_bytes())
+    except OSError:
+        return []
+
+
+@dataclass
+class _Tail:
+    """How far a growing file has been read."""
+
+    size: int
+    modified_ns: int
+    offset: int  # the end of the last complete line
+    last_line: bytes  # that line, to notice if the file is replaced rather than added to
+    rows: list[Row]
+
+
+class JsonlCache:
+    """Reads JSONL files that are only added to, parsing just the lines that are new.
+
+    The rows are shared between callers, so they must not be changed.
+    """
+
+    def __init__(self, max_files: int = 2000):
+        self.max_files = max_files
+        self._files: OrderedDict[Path, _Tail] = OrderedDict()
+        self._lock = threading.Lock()  # each browser session has its own thread
+
+    def read(self, path: Path) -> list[Row]:
+        with self._lock:
+            try:
+                return self._read(path)
+            except OSError:
+                self._files.pop(path, None)
+                return []
+
+    def _read(self, path: Path) -> list[Row]:
+        info = path.stat()
+        tail = self._files.get(path)
+        if tail and (tail.size, tail.modified_ns) == (info.st_size, info.st_mtime_ns):
+            self._files.move_to_end(path)
+            return list(tail.rows)
+        added = b""
+        with path.open("rb") as f:
+            if tail:
+                f.seek(tail.offset - len(tail.last_line))
+                if f.read(len(tail.last_line)) == tail.last_line:
+                    added = f.read()
+                else:
+                    tail = None
+                    f.seek(0)
+            if tail is None:
+                tail = _Tail(0, 0, 0, b"", [])
+                added = f.read()
+        complete = added[: added.rfind(b"\n") + 1]
+        tail.rows.extend(_parse_rows(complete))
+        tail.offset += len(complete)
+        if complete:
+            tail.last_line = complete[complete.rfind(b"\n", 0, -1) + 1 :]
+        tail.size, tail.modified_ns = info.st_size, info.st_mtime_ns
+        rest = _parse_rows(added[len(complete) :])
+        if rest:  # whole, but without its line ending: look again next time
+            tail.size = -1
+        self._files[path] = tail
+        self._files.move_to_end(path)
+        while len(self._files) > self.max_files:
+            self._files.popitem(last=False)
+        return tail.rows + rest
+
+
+def find_step(path: Path, step: int) -> Row | None:
+    """The first row for a step, without parsing the others. Traces can be very large."""
+    wanted = re.compile(rb'"step":\s*%d\b' % step)
+    try:
+        with path.open("rb") as f:
+            for line in f:
+                if wanted.search(line):
+                    for row in _parse_rows(line):
+                        if row.get("step") == step:
+                            return row
+    except OSError:
+        pass
+    return None
 
 
 def _parse_time(text: Any) -> datetime | None:
@@ -107,11 +193,40 @@ class Run:
                 return str(s.get("name", scenario_id))
         return scenario_id.replace("_", " ").capitalize()
 
+    @cached_property
     def score(self) -> GauntletScore:
-        return score_gauntlet(self.attempts, order=self.scenarios)
+        """The score, without the bootstrap interval, which the dashboard does not show."""
+        return score_gauntlet(self.attempts, order=self.scenarios, bootstrap=False)
 
     def attempt(self, key: str) -> AttemptResult | None:
         return next((a for a in self.attempts if f"{a.scenario_id}_{a.attempt}" == key), None)
+
+
+Signature = tuple[tuple[int, int] | None, ...]
+_loaded: dict[Path, tuple[Signature, Run]] = {}
+
+
+def _signature(run_dir: Path) -> Signature:
+    """Changes when the files that `load_run` reads do."""
+    found: list[tuple[int, int] | None] = []
+    for name in ("run.json", "attempts.jsonl"):
+        try:
+            info = (run_dir / name).stat()
+            found.append((info.st_size, info.st_mtime_ns))
+        except FileNotFoundError:
+            found.append(None)
+    return tuple(found)
+
+
+def _load(path: Path) -> Run:
+    """A run, read again only when it changes. It is shared, so it must not be changed."""
+    signature = _signature(path)  # before reading, so that a later write is noticed
+    cached = _loaded.get(path)
+    if cached and cached[0] == signature:
+        return cached[1]
+    run = Run(path, *load_run(path))
+    _loaded[path] = (signature, run)
+    return run
 
 
 def load_runs(root: str | Path) -> tuple[list[Run], list[str]]:
@@ -120,11 +235,10 @@ def load_runs(root: str | Path) -> tuple[list[Run], list[str]]:
     for path in find_runs(root):
         for _ in range(3):
             try:
-                meta, attempts = load_run(path)
+                runs.append(_load(path))
             except (OSError, ValueError, TypeError):
                 time.sleep(0.05)  # probably caught halfway through a write
                 continue
-            runs.append(Run(path, meta, attempts))
             break
         else:
             unreadable.append(path.name)
@@ -245,7 +359,7 @@ def live_view(run: Run, steps_by_attempt: dict[str, list[Row]]) -> Live:
 
 def leaderboard(runs: list[Run]) -> list[Row]:
     scored = sorted(
-        ((r, r.score()) for r in runs), key=lambda x: (-x[1].pass_at_1, -x[1].mean_damage)
+        ((r, r.score) for r in runs), key=lambda x: (-x[1].pass_at_1, -x[1].mean_damage)
     )
     return [
         {
@@ -271,7 +385,7 @@ def boss_grid(runs: list[Run]) -> list[Row]:
     """One row per run and boss."""
     rows = []
     for run in runs:
-        for b in run.score().bosses:
+        for b in run.score.bosses:
             tries = [
                 a for a in run.attempts if a.scenario_id == b.scenario_id and a.outcome != "error"
             ]

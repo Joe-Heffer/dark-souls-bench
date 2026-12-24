@@ -9,7 +9,7 @@ import altair as alt
 
 # Streamlit and Altair load pandas and numpy on first use, which fails if two browsers
 # connect at once and one finds the other's import half done. Load them up front.
-import pandas  # noqa: F401
+import pandas as pd
 
 from .data import Row
 
@@ -43,7 +43,9 @@ _BOSS_AXIS = alt.Axis(title=None, labelAngle=-40, labelLimit=200, labelOverlap=F
 
 
 def _chart(rows: list[Row]) -> alt.Chart:
-    return alt.Chart(alt.Data(values=rows))  # type: ignore[no-untyped-call]
+    # Altair checks inline rows one by one, which takes seconds for a long attempt.
+    # Streamlit sends a data frame separately, as Arrow.
+    return alt.Chart(pd.DataFrame(rows))
 
 
 def hp_chart(rows: list[Row], theme: Theme, *, mark_step: int | None = None) -> Any:

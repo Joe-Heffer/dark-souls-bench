@@ -74,6 +74,66 @@ def test_read_jsonl_skips_a_line_still_being_written(tmp_path):
     assert data.read_jsonl(tmp_path / "missing.jsonl") == []
 
 
+def test_jsonl_cache_parses_only_new_lines(tmp_path, monkeypatch):
+    path = tmp_path / "x.jsonl"
+    path.write_bytes(b'{"a": 1}\n{"a": 2}\n{"a": ')
+    cache = data.JsonlCache()
+    first = cache.read(path)
+    assert first == [{"a": 1}, {"a": 2}]
+
+    parsed = []
+    parse = data._parse_rows
+    monkeypatch.setattr(data, "_parse_rows", lambda b: parsed.append(b) or parse(b))
+    assert cache.read(path) == first
+    assert parsed == []
+    with path.open("ab") as f:
+        f.write(b'3}\n{"a": 4}')  # the last row is whole but its line is not
+    assert cache.read(path) == [{"a": n} for n in (1, 2, 3, 4)]
+    assert b"".join(parsed) == b'{"a": 3}\n{"a": 4}'
+    with path.open("ab") as f:
+        f.write(b'\n{"a": "\xff"}\n')
+    assert cache.read(path) == [{"a": n} for n in (1, 2, 3, 4, "\ufffd")]
+    assert first == [{"a": 1}, {"a": 2}]
+
+
+def test_jsonl_cache_notices_replaced_and_deleted_files(tmp_path):
+    path = tmp_path / "x.jsonl"
+    cache = data.JsonlCache(max_files=1)
+    path.write_bytes(b'{"a": 1}\n{"a": 2}\n')
+    cache.read(path)
+    path.write_bytes(b'{"a": 5}\n{"a": 6}\n{"a": 7}\n')
+    assert cache.read(path) == [{"a": 5}, {"a": 6}, {"a": 7}]
+    path.write_bytes(b'{"a": 8}\n')
+    assert cache.read(path) == [{"a": 8}]
+    path.unlink()
+    assert cache.read(path) == []
+    for name in "bc":
+        (tmp_path / name).write_bytes(b"{}\n")
+        assert cache.read(tmp_path / name) == [{}]
+    assert len(cache._files) == 1
+
+
+def test_find_step(tmp_path):
+    path = tmp_path / "x.jsonl"
+    rows = [{"step": 10}, {"step": 2, "usage": {"step": 1}}, {"step": 1, "prompt": '"step": 3'}]
+    path.write_text("".join(json.dumps(r) + "\n" for r in rows), encoding="utf-8")
+    assert data.find_step(path, 1) == rows[2]
+    assert data.find_step(path, 3) is None
+    assert data.find_step(tmp_path / "missing.jsonl", 1) is None
+
+
+def test_runs_are_read_again_only_when_they_change(tmp_path):
+    rec = RunRecorder(tmp_path, "run1", {"scenarios": ["a"], "attempts_per_boss": 2})
+    (first,), _ = data.load_runs(tmp_path)
+    assert data.load_runs(tmp_path)[0][0] is first
+    rec.record_attempt(AttemptResult("a", 1, "won", 1.0, 10.0, 5, 0.1, 0.2))
+    (second,), _ = data.load_runs(tmp_path)
+    assert (len(second.attempts), second.score.pass_at_1) == (1, 1.0)
+    rec.close("finished")
+    (third,), _ = data.load_runs(tmp_path)
+    assert (second.status, third.status) == ("running", "finished")
+
+
 def test_load_runs_reports_folders_it_cannot_read(tmp_path, easy):
     play(tmp_path, easy)
     (tmp_path / "broken").mkdir()
@@ -250,6 +310,16 @@ def test_compare_leaves_out_unfinished_runs_and_other_boss_sets(app, tmp_path, e
     assert not app.exception
     assert sorted(app.dataframe[0].value["Folder"]) == ["again", "whole"]
     assert list(app.dataframe[-1].value["Folder"]) == ["campaign"]
+
+
+def test_compare_when_every_attempt_was_a_harness_error(app, tmp_path):
+    rec = RunRecorder(tmp_path, "run1", {"scenarios": ["a"], "attempts_per_boss": 1})
+    failed = AttemptResult("a", 1, "error", 0.0, 1.0, 1, 0.0, 0.0)
+    rec.record_attempt(failed)
+    rec.finish([failed])
+    app.run()
+    app.radio[0].set_value("Compare").run()
+    assert not app.exception
 
 
 def test_inspect_shows_a_step(app, tmp_path, easy):

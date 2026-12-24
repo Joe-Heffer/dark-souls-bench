@@ -138,7 +138,10 @@ def score_boss(scenario_id: str, attempts: list[AttemptResult]) -> BossScore:
     )
 
 
-def score_gauntlet(results: list[AttemptResult], order: list[str] | None = None) -> GauntletScore:
+def score_gauntlet(
+    results: list[AttemptResult], order: list[str] | None = None, *, bootstrap: bool = True
+) -> GauntletScore:
+    """Score a run. `bootstrap=False` leaves out `mean_damage_ci`, which is slow to compute."""
     grouped: dict[str, list[AttemptResult]] = defaultdict(list)
     for r in results:
         grouped[r.scenario_id].append(r)
@@ -163,5 +166,5 @@ def score_gauntlet(results: list[AttemptResult], order: list[str] | None = None)
         errors=sum(b.errors for b in bosses),
         timeout_steps=sum(r.timeout_steps for r in results),
         pass_at_1_ci=pass_rate_interval([(b.wins, b.attempts) for b in bosses]),
-        mean_damage_ci=bootstrap_interval(damage),
+        mean_damage_ci=bootstrap_interval(damage) if bootstrap else None,
     )
