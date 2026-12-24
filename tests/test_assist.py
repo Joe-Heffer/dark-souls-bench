@@ -290,6 +290,7 @@ def test_a_bonfire_banner_is_told_from_a_victory():
     assert t.update(reading(banner=True), 0) == []  # not an event: it must not cut actions short
     assert t.bonfire_lit
     t = CampaignTracker()
+    t.update(reading(boss=1.0), 0)
     t.update(reading(boss=0.05), 0)
     assert t.update(reading(banner=True), 1) == ["boss_defeated"]
     t.update(reading(banner=True), 3)

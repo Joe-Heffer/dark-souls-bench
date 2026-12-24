@@ -58,6 +58,11 @@ def load_config(path: str | Path | None = None) -> dict[str, Any]:
     return cfg
 
 
+# A boss bar starts full. Red that never read this high is not one, so it cannot
+# count as a kill or as reaching a boss.
+FULL_ENOUGH_BOSS = 0.5
+
+
 class FightTracker:
     """Turns noisy per-frame readings into a stable fight state."""
 
@@ -68,6 +73,7 @@ class FightTracker:
     def reset(self) -> None:
         self.last_boss = 1.0
         self.boss_seen = False
+        self.peak_boss = 0.0
         self.gone = 0
         self.won = False
         self.dead = False
@@ -81,10 +87,16 @@ class FightTracker:
         if r.boss_hp > 0:
             self.boss_seen = True
             self.last_boss = r.boss_hp
+            self.peak_boss = max(self.peak_boss, r.boss_hp)
             self.gone = 0
         elif self.boss_seen:
             self.gone += 1
-            if self.last_boss < 0.1 and self.gone >= self.bar_gone_frames and r.player_hp > 0:
+            if (
+                self.peak_boss >= FULL_ENOUGH_BOSS
+                and self.last_boss < 0.1
+                and self.gone >= self.bar_gone_frames
+                and r.player_hp > 0
+            ):
                 self.won = True
         self.zero_hp = self.zero_hp + 1 if r.player_hp == 0 else 0
         if self.zero_hp >= 2 and not self.won:
@@ -125,6 +137,7 @@ class CampaignTracker:
         self.deaths = 0
         self._boss_seen_at: float | None = None
         self._last_boss = 1.0
+        self._peak_boss = 0.0
         self._gone = 0
         self._last_kill = -1e9
         self._last_death = -1e9
@@ -136,19 +149,25 @@ class CampaignTracker:
             self.deaths += 1
             self._last_death = now
             self._boss_seen_at = None  # the fight is lost; the boss resets
+            self._peak_boss = 0.0
             events.append("died")
         self._death_banner = r.death_banner
         if r.boss_hp > 0:
+            if self._boss_seen_at is None or now - self._boss_seen_at > self.recent_boss_s:
+                self._peak_boss = 0.0  # a new fight
+            self._peak_boss = max(self._peak_boss, r.boss_hp)
             self._boss_seen_at = now
             self._last_boss = r.boss_hp
             self._gone = 0
         elif self._boss_seen_at is not None:
             self._gone += 1
         recent = self._boss_seen_at is not None and now - self._boss_seen_at <= self.recent_boss_s
+        real = self._peak_boss >= FULL_ENOUGH_BOSS
         low = self._last_boss < self.low_boss
-        by_banner = r.victory_banner and recent and low
+        by_banner = r.victory_banner and recent and real and low
         by_bar = (
             recent
+            and real
             and self._last_boss < 0.1
             and self._gone >= self.bar_gone_frames
             and r.player_hp > 0
@@ -158,11 +177,12 @@ class CampaignTracker:
             self.kills += 1
             self._last_kill = now
             self._boss_seen_at = None
+            self._peak_boss = 0.0
             events.append("boss_defeated")
         # Milestones are not returned as events: those cut the agent's actions short.
         if r.boss_hp > 0:
             self._bar_since = now if self._bar_since is None else self._bar_since
-            self.boss_reached |= now - self._bar_since >= self.boss_bar_s
+            self.boss_reached |= real and now - self._bar_since >= self.boss_bar_s
         else:
             self._bar_since = None
         after_kill = now - self._last_kill <= self.recent_boss_s

@@ -261,6 +261,7 @@ def test_tracker_ignores_gold_banner_without_a_boss():
 
 def test_tracker_counts_kill_when_bar_empties_and_goes():
     t = CampaignTracker(bar_gone_frames=2)
+    t.update(reading(boss=0.9), 0)
     t.update(reading(boss=0.05), 0)
     assert t.update(reading(), 1) == []
     assert t.update(reading(), 2) == ["boss_defeated"]
@@ -275,3 +276,13 @@ def test_tracker_counts_each_death_once_and_resets_the_fight():
     assert t.update(reading(), 4) == []  # bar gone after death is not a kill
     assert t.update(reading(hp=0, died=True), 30) == ["died"]
     assert (t.kills, t.deaths) == (0, 2)
+
+
+def test_tracker_ignores_a_sliver_that_was_never_a_full_bar():
+    t = CampaignTracker(bar_gone_frames=2)
+    t.update(reading(boss=0.05), 0)
+    t.update(reading(boss=0.05), 3)
+    assert t.update(reading(), 4) == []
+    assert t.update(reading(), 5) == []
+    assert t.update(reading(won=True), 6) == []
+    assert not t.boss_reached
