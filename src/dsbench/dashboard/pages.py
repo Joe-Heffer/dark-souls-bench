@@ -7,7 +7,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from ..report import assistance_label, fmt_cost, fmt_milestones, fmt_time
+from ..report import assistance_label, fmt_cost, fmt_milestones, fmt_progress, fmt_time
 from ..results import load_campaign
 from . import RESULTS_ENV, charts, data
 
@@ -236,6 +236,7 @@ def _campaigns(runs: list[data.Run]) -> None:
                 "Run": r.name,
                 "Bosses defeated": c.bosses_defeated,
                 "Milestones": fmt_milestones(c.milestones),
+                **fmt_progress(c.progress),
                 "Deaths": c.deaths,
                 "Played": fmt_time(c.duration_s),
                 "Budget": fmt_time(float(r.meta.get("budget_s", 0))),
