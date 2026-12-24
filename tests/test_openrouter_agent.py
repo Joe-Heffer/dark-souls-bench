@@ -177,7 +177,7 @@ def test_client_posts_json(monkeypatch):
         seen["timeout"] = timeout
         return io.BytesIO(b'{"choices": [{"message": {}}]}')
 
-    monkeypatch.setattr("dsbench.agents.openrouter.urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
     body = OpenRouterClient(api_key="secret", timeout_s=7).create({"model": "m"})
     assert seen["timeout"] == 7
     assert seen["url"] == "https://openrouter.ai/api/v1/chat/completions"
@@ -267,21 +267,19 @@ def test_client_timeout(monkeypatch, exc):
     def fake_urlopen(req, timeout):
         raise exc
 
-    monkeypatch.setattr("dsbench.agents.openrouter.urllib.request.urlopen", fake_urlopen)
+    monkeypatch.setattr("urllib.request.urlopen", fake_urlopen)
     with pytest.raises(DecisionTimeout):
         OpenRouterClient(api_key="k").create({})
 
 
 def test_padded_reply_does_not_outlast_the_deadline(monkeypatch):
     clock = iter(range(100))
-    monkeypatch.setattr("dsbench.agents.openrouter.time.monotonic", lambda: next(clock))
+    monkeypatch.setattr("time.monotonic", lambda: next(clock))
 
     class Padded(io.BytesIO):
         def read1(self, *args):
             return b" "
 
-    monkeypatch.setattr(
-        "dsbench.agents.openrouter.urllib.request.urlopen", lambda req, timeout: Padded()
-    )
+    monkeypatch.setattr("urllib.request.urlopen", lambda req, timeout: Padded())
     with pytest.raises(DecisionTimeout):
         OpenRouterClient(api_key="k", timeout_s=5).create({})

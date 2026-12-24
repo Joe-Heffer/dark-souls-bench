@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 
 from .agents import make_agent
 from .agents.base import DEFAULT_DECISION_TIMEOUT_S, require_known_cost
+from .agents.openai_compat import PROVIDERS
 from .backends import make_backend, make_campaign_backend
 from .dashboard import launch
 from .report import build_report
@@ -26,7 +27,11 @@ if TYPE_CHECKING:
     from .backends.dsr.capture import WindowCapture
     from .backends.dsr.gamepad import Pad
 
-AGENTS = ["random", "scripted", "claude", "openrouter"]
+AGENTS = ["random", "scripted", "claude", "openai", "openrouter", *PROVIDERS]
+# Agents that have a default model, or none at all.
+NO_MODEL_NEEDED = {"random", "scripted", "claude"}
+# Agents whose endpoint --base-url can change.
+TAKES_BASE_URL = {"openai", *PROVIDERS}
 
 
 @contextmanager
@@ -50,6 +55,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         use_fallbacks=not args.no_fallbacks,
         decision_timeout_s=args.decision_timeout,
         thinking_summaries=args.thinking_summaries,
+        base_url=args.base_url,
     )
     if args.backend == "mock":
         backend = make_backend("mock", seed=args.seed)
@@ -165,6 +171,7 @@ def cmd_campaign(args: argparse.Namespace) -> int:
         use_fallbacks=not args.no_fallbacks,
         decision_timeout_s=args.decision_timeout,
         thinking_summaries=args.thinking_summaries,
+        base_url=args.base_url,
     )
     try:
         require_known_cost(agent, args.max_cost)
@@ -400,6 +407,9 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="command", required=True)
     launch_help = "dsr backend: start the game through Steam, and close it at the end"
 
+    model_help = "model id, as the provider names it (required except for the claude agent)"
+    base_url_help = "API root for openai-compatible, or to override a provider's default"
+
     r = sub.add_parser("run", help="run an agent through the boss gauntlet")
     r.add_argument("--agent", choices=AGENTS, required=True)
     r.add_argument("--backend", choices=["mock", "dsr"], default="mock")
@@ -416,7 +426,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="mock backend only: freeze the simulation while the agent thinks",
     )
-    r.add_argument("--model", help="model id (OpenRouter: e.g. anthropic/claude-sonnet-5.6)")
+    r.add_argument("--model", help=model_help)
+    r.add_argument("--base-url", help=base_url_help)
     r.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
     _add_frame_and_timeout_options(r)
     r.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
@@ -446,7 +457,8 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="mock backend only: freeze the simulation while the agent thinks",
     )
-    cg.add_argument("--model", help="model id (OpenRouter: e.g. anthropic/claude-sonnet-5.6)")
+    cg.add_argument("--model", help=model_help)
+    cg.add_argument("--base-url", help=base_url_help)
     cg.add_argument("--effort", choices=["low", "medium", "high", "xhigh", "max"])
     _add_frame_and_timeout_options(cg)
     cg.add_argument("--no-fallbacks", action="store_true", help="disable refusal fallbacks")
@@ -516,8 +528,14 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv: list[str] | None = None) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
-    if getattr(args, "agent", None) == "openrouter" and not args.model:
-        parser.error("--agent openrouter needs --model, e.g. anthropic/claude-sonnet-5.6")
+    agent = getattr(args, "agent", None)
+    if agent is not None:
+        if agent not in NO_MODEL_NEEDED and not args.model:
+            parser.error(f"--agent {agent} needs --model")
+        if agent == "openai-compatible" and not args.base_url:
+            parser.error("--agent openai-compatible needs --base-url")
+        if args.base_url and agent not in TAKES_BASE_URL:
+            parser.error(f"--agent {agent} does not take --base-url")
     if getattr(args, "launch", False) and args.backend != "dsr":
         parser.error("--launch needs --backend dsr")
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(message)s")

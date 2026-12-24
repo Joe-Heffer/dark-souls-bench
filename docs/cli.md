@@ -26,7 +26,7 @@ uv run dsbench run --backend dsr --agent claude --effort low
 
 | Option | Default | Effect |
 |---|---|---|
-| `--agent` | *(required)* | `random`, `scripted`, `claude` or `openrouter`. |
+| `--agent` | *(required)* | `random`, `scripted`, `claude`, `openai`, `openrouter`, `gemini`, `xai`, `mistral`, `groq`, `together`, `fireworks`, `deepseek` or `openai-compatible`. |
 | `--backend` | `mock` | `mock` (simulator) or `dsr` (real game). |
 | `--scenarios` | `scenarios/gauntlet.yaml` | Path to scenarios YAML. |
 | `--only ID ...` | all | Run only the listed scenario ids. |
@@ -37,11 +37,12 @@ uv run dsbench run --backend dsr --agent claude --effort low
 | `--no-hud` | off | Vision-only track: hide HUD numbers from the agent. |
 | `--save-frames` | off | Save every screenshot into the results folder. |
 | `--no-simulated-latency` | off | Simulator only: freeze the simulation while the agent thinks. |
-| `--model ID` | agent default | Model id for model-backed agents (required for `openrouter`, e.g. `anthropic/claude-sonnet-5.6`). |
+| `--model ID` | agent default | Model id, as the provider names it. Required for every model-backed agent except `claude`. |
 | `--effort LEVEL` | unset | `low`, `medium`, `high`, `xhigh` or `max`. |
 | `--frames N` | `2` | Screenshots sent per request for model agents: the current one, and others about 0.2 s apart before it. |
 | `--decision-timeout DURATION` | `10s` | Give up on a model reply after this long and wait instead. |
 | `--no-fallbacks` | off | Disable refusal fallbacks. |
+| `--base-url URL` | provider default | API root for `openai-compatible` (required), or an override for `openai` and the other providers. |
 | `--thinking-summaries` | off | `claude` only: record summaries of the model's thinking in `traces/`. May add latency. |
 | `--dsr-config PATH` | built-in | YAML overriding `src/dsbench/backends/dsr/config.yaml`. |
 | `--launch` | off | `dsr` backend: start the game through Steam, and close it at the end before your save is restored. The game must not be running already. |
