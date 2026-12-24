@@ -31,6 +31,7 @@ uv run dsbench report results -o results/REPORT.md
 | [`docs/cli.md`](docs/cli.md) | Commands and options for `run`, `campaign`, `report`, `dashboard` and `calibrate` |
 | [`docs/methodology.md`](docs/methodology.md) | Episode flow, observations, actions, scoring and campaign rules |
 | [`docs/dashboard.md`](docs/dashboard.md) | Watching runs and comparing results in a browser |
+| [`docs/xray.md`](docs/xray.md) | Reading the game engine's state and controlling the game from other programs |
 | [`docs/data.md`](docs/data.md) | What each run records, field by field, and how to load it for dashboards |
 | [`docs/setup-windows.md`](docs/setup-windows.md) | Running on the real game on Windows |
 | [`docs/setup-linux.md`](docs/setup-linux.md) | Running on the real game on Linux (Proton and Hyprland) |

@@ -11,6 +11,7 @@ The command-line tool is `dsbench`, run via `uv run dsbench <command>`. Pass `-v
 | `dsbench report` | Build a Markdown leaderboard from a results directory. |
 | `dsbench dashboard` | Watch runs and compare results in a browser. |
 | `dsbench calibrate` | Check screen regions against the running game. |
+| `dsbench xray` | Read the game engine's state and control the game from other programs. See [`xray.md`](xray.md). |
 
 ## `dsbench run`
 
