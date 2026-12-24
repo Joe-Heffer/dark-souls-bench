@@ -12,7 +12,7 @@ Whether an agent can defeat Dark Souls Remastered bosses using only what a human
    * the harness reads the fight state and captures the screen (1024×576 JPEG);
    * the agent returns 1 to 4 actions;
    * the harness performs them on the virtual gamepad.
-4. The attempt ends on a win (victory banner, or boss bar emptied then gone), a death (death banner, or player HP at zero), the scenario time limit, or the step limit.
+4. The attempt ends on a win (victory banner, or boss bar emptied then gone), a death (death banner with an empty health bar, or player HP at zero), the scenario time limit, or the step limit.
 
 While the actions run, the harness watches the screen about five times a second. It drops the actions that are left if the player loses 15% or more of full health since they began, dies, or defeats the boss. The agent then decides again straight away, and its history says what was dropped.
 
@@ -125,7 +125,7 @@ The agent's observation is the same as in the gauntlet. It also sees running tot
 
 A boss bar must be read on two steps in a row to count, and damage is the smaller of the two readings.
 
-**Detection.** From pixels only. A kill counts when the gold victory banner appears shortly after a nearly empty boss bar, or when a nearly empty boss bar disappears while the player is alive. The boss-bar condition stops banners such as "BONFIRE LIT" counting as kills. A death counts when the "YOU DIED" banner appears. Each kind of event has a cooldown (`campaign_event_cooldown_s`, default 15 s) so one banner counts once. Boss names are not read.
+**Detection.** From pixels only. A kill counts when the gold victory banner appears shortly after a nearly empty boss bar, or when a nearly empty boss bar disappears while the player is alive. The boss-bar condition stops banners such as "BONFIRE LIT" counting as kills. A death counts when the "YOU DIED" banner appears and the player's health bar is empty, because red scenery can look like the banner. A boss bar must be one unbroken, thin run of red, and must have read at least half full before it counts towards a kill or towards reaching a boss. Each kind of event has a cooldown (`campaign_event_cooldown_s`, default 15 s) so one banner counts once. Boss names are not read.
 
 A boss counts as reached once its health bar has stayed up for 2 seconds, or it has been defeated. A bonfire counts as lit when gold banner text appears with no boss fight or kill in the last 30 seconds. The gold has to be spread across the banner area, so that a flame does not count.
 
