@@ -42,3 +42,9 @@ def test_decision_timeout_must_be_positive(capsys: pytest.CaptureFixture[str]) -
 def test_parser_requires_a_command() -> None:
     with pytest.raises(SystemExit):
         build_parser().parse_args([])
+
+
+def test_launch_is_only_for_the_real_game(capsys):
+    with pytest.raises(SystemExit):
+        main(["run", "--agent", "scripted", "--launch"])
+    assert "--launch needs --backend dsr" in capsys.readouterr().err

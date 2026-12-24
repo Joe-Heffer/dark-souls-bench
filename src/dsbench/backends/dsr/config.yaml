@@ -18,8 +18,10 @@ state_source: pixels
 pixels:
   banner_ratio: 0.015
   regions:
-    player_hp: [0.083, 0.062, 0.300, 0.072]
-    player_stamina: [0.083, 0.083, 0.250, 0.090]
+    # Full bars of the standard character (level 5 Knight), measured at 1280x720.
+    player_hp: [0.137, 0.113, 0.334, 0.121]
+    player_stamina: [0.137, 0.139, 0.266, 0.147]
+    # Not yet checked against a real boss fight.
     boss_hp: [0.240, 0.857, 0.760, 0.866]
     death_banner: [0.300, 0.440, 0.700, 0.560]
     victory_banner: [0.250, 0.440, 0.750, 0.560]
@@ -36,24 +38,18 @@ memory:
   boss_hp_max: null
 
 # Gamepad sequences used between attempts. Each step is [button, wait_s].
-# "quit_to_title" runs from in-game (also fine after death); "load_game"
-# runs from the title screen and loads the first save slot.
+# "quit_to_title" runs from in-game (also fine after death): System, Quit Game,
+# OK. The harness then checks for the title screen, and tries again if needed.
 menus:
   quit_to_title:
     - [START, 0.6]
     - [DPAD_LEFT, 0.3]
-    - [DPAD_LEFT, 0.3]
-    - [A, 0.6]
+    - [A, 0.8]
     - [DPAD_UP, 0.3]
-    - [A, 0.6]
+    - [A, 0.8]
     - [DPAD_LEFT, 0.3]
-    - [A, 8.0]
-  load_game:
-    - [A, 2.0]
-    - [A, 1.5]
-    - [A, 1.5]
-    - [A, 8.0]
-  # Campaign: from the title screen to gameplay with the standard character
+    - [A, 1.0]
+  # Campaign without a `campaign_save`: from the title screen to gameplay with the standard character
   # (Knight, no gift, default appearance). Empty means a person creates the
   # character and presses Enter in the terminal when gameplay starts.
   new_game: []
@@ -70,7 +66,14 @@ boss_bar_timeout_s: 30
 # that count as a win if no victory banner is seen.
 bar_gone_frames: 3
 
+# Seconds to get from the opening logos or title screen into play.
+load_timeout_s: 120
+
 # --- Campaign (New Game) --------------------------------------------------
+# A save in checkpoints_dir with the standard character at the very start of the
+# game. If the file exists, campaigns start from it with nobody at the keyboard.
+# Make it once with `dsbench game keep-save new_game` (see saves/README.md).
+campaign_save: new_game.sl2
 # Window class Hyprland reports for the game under Proton (Linux only); used
 # when the title does not match exactly.
 window_class: steam_app_570940

@@ -12,13 +12,15 @@ uv run dsbench calibrate
 uv run dsbench campaign --backend dsr --agent claude --model claude-haiku-5-5 --budget 2h --max-cost 20
 ```
 
-With an empty `menus.new_game` (the default), the harness asks you to create the standard character and press Enter when you are in control.
+Add `--launch` to have the harness start the game, and close it at the end. With a campaign save as well (see [`saves/README.md`](../saves/README.md)), the whole run needs nobody at the keyboard. Without one, the harness asks you to create the standard character and press Enter when you are in control.
 
 ## Order of start-up matters: harness first, then the game
 
 **Dark Souls Remastered under Proton exits when a controller is plugged in while it is running.** Making the virtual uinput pad counts as plugging one in: the kernel logs `input: Microsoft X-Box 360 pad`, Steam Input picks it up as "Controller 0", and Steam removes the game's processes about two seconds later with no crash dialog or core dump.
 
 So the harness makes its virtual pad first and then waits for the game window (`window_wait_s`, 300 s by default; Linux only):
+
+`--launch` handles the order for you, but the game must not already be running. By hand:
 
 1. Close the game if it is running.
 2. Start the harness (`dsbench campaign ...` or `dsbench run ...`). It logs `virtual pad ready; launch the game now`.
@@ -49,7 +51,9 @@ The save folder is found from Steam's `libraryfolders.vdf`, so games in a second
 
 ## Your own save
 
-The harness backs up your save and restores it at the end, after returning the game to the title screen. If the game is still in play at that point, it can save over the restored file. Restored backups are therefore kept next to the save as `DRAKS0005.sl2.dsbench-restored-<time>` (the latest 10): to recover one, close the game and copy it over `DRAKS0005.sl2`.
+The harness backs up your save and restores it at the end, after returning the game to the title screen. With `--launch` it closes the game first. Otherwise, a game that is still in play can save over the restored file. Restored backups are therefore kept next to the save as `DRAKS0005.sl2.dsbench-restored-<time>` (the latest 10): to recover one, close the game and copy it over `DRAKS0005.sl2`.
+
+Steam Cloud downloads the save again if the file is missing when the game starts, so the harness swaps saves only once the game's window is open. The benchmark's save may be uploaded when the game exits, until Steam next syncs your restored one. Consider turning Steam Cloud off for the game if you play it on another computer.
 
 ## Models on OpenRouter
 

@@ -4,7 +4,7 @@ from PIL import Image, ImageDraw
 
 from dsbench.backends.dsr.backend import FightTracker, load_config
 from dsbench.backends.dsr.gamepad import GamepadController
-from dsbench.backends.dsr.pixels import PixelConfig, PixelReading, read_pixels
+from dsbench.backends.dsr.pixels import PixelConfig, PixelReading, is_title_screen, read_pixels
 from dsbench.backends.dsr.saves import KEEP_RESTORED, SAVE_NAME, SaveManager
 from dsbench.types import Action
 
@@ -151,3 +151,28 @@ def test_red_that_does_not_start_at_the_left_is_not_a_bar():
     mid = (x0 + x1) / 2
     ImageDraw.Draw(img).rectangle([mid * w, y0 * h, x1 * w, y1 * h], fill=(230, 60, 10))
     assert read_pixels(img, cfg).boss_hp == 0.0
+
+
+def test_dim_hud_bars_are_read():
+    cfg = PixelConfig.from_dict(load_config()["pixels"])
+    w, h = 1024, 576
+    img = Image.new("RGB", (w, h), (10, 8, 5))
+    d = ImageDraw.Draw(img)
+    # Colours sampled from the real HUD in a dark area.
+    for (x0, y0, x1, y1), colour in (
+        (cfg.player_hp, (58, 9, 9)),
+        (cfg.player_stamina, (30, 52, 38)),
+    ):
+        d.rectangle([x0 * w, y0 * h, (x0 + (x1 - x0) / 2) * w, y1 * h], fill=colour)
+    r = read_pixels(img, cfg)
+    assert abs(r.player_hp - 0.5) < 0.03
+    assert abs(r.player_stamina - 0.5) < 0.03
+
+
+def test_title_screen_is_a_white_logo_on_black():
+    img = Image.new("RGB", (1024, 576))
+    assert not is_title_screen(img)  # a loading screen
+    d = ImageDraw.Draw(img)
+    d.rectangle([92, 220, 340, 310], fill="white")
+    assert is_title_screen(img)
+    assert not is_title_screen(Image.new("RGB", (1024, 576), "white"))

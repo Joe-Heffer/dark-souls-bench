@@ -1,17 +1,17 @@
 """The real-game backend: Dark Souls Remastered on Windows, or on Linux under Proton.
 
-Start the game, go to the title screen ("Press any button" dismissed) and
-leave it in the foreground. For the boss gauntlet the backend then, for every
-attempt:
+With `launch`, the backend starts the game and closes it at the end. Otherwise
+start it by hand and leave it on the title screen in the foreground. For the boss
+gauntlet the backend then, for every attempt:
 
 1. returns to the title screen if a fight was in progress,
 2. copies the scenario's checkpoint save into the save folder,
 3. loads it, runs the scenario's entry actions (through the fog gate),
 4. waits for the boss health bar, and hands control to the agent.
 
-For a campaign it moves the player's save aside, starts a New Game (by the
-`menus.new_game` sequence, or by waiting for a person to create the
-character) and counts boss kills and deaths from the screen.
+For a campaign it moves the player's save aside, starts from `campaign_save` if
+that file exists (otherwise by the `menus.new_game` sequence, or by waiting for a
+person to create the character) and counts boss kills and deaths from the screen.
 """
 
 from __future__ import annotations
@@ -29,8 +29,9 @@ import yaml
 from ...scenarios import Scenario
 from ...types import HIT_INTERRUPT_FRACTION, Action, ActReport, Frame, GameEvent, GameState
 from ..base import pick_motion
+from . import game
 from .gamepad import GamepadController, Pad
-from .pixels import PixelConfig, PixelReading, read_pixels
+from .pixels import PixelConfig, PixelReading, is_title_screen, read_pixels
 
 if TYPE_CHECKING:
     from PIL.Image import Image
@@ -43,6 +44,9 @@ DEFAULT_CONFIG = Path(__file__).with_name("config.yaml")
 REPO_ROOT = Path(__file__).resolve().parents[4]
 RESPAWN_WAIT_S = 9.0
 RECENT_FRAMES = 16  # kept for motion frames
+ENTER_EVERY_S = 1.5  # between presses of A on the way into the game
+TITLE_WAIT_S = 15.0
+QUIT_TRIES = 3
 HUD_CHECKS = 10  # readings, 0.25 s apart, before warning that there is no HUD
 
 
@@ -183,11 +187,15 @@ class DSRBackend:
         config: str | Path | None = None,
         pad: Pad | None = None,
         manual_start: Callable[[], None] | None = None,
+        launch: bool = False,
         **_: Any,
     ):
         from .capture import WindowCapture
 
         self.cfg = load_config(config)
+        self.launched = launch
+        if launch and game.is_running(self.cfg["window_title"]):
+            raise RuntimeError("the game is already running; close it with `dsbench game close`")
         cap = self.cfg["capture"]
         # The pad comes first: on Linux the game must find it at launch, as
         # plugging a controller into a running game makes it exit.
@@ -196,7 +204,11 @@ class DSRBackend:
         self._raw_pad = pad or default_pad()
         self.pad = GamepadController(self._raw_pad)
         wait_s = float(self.cfg.get("window_wait_s", 0)) if sys.platform == "linux" else 0.0
-        if wait_s:
+        if launch:
+            log.info("launching the game")
+            game.launch()
+            wait_s = wait_s or 300.0
+        elif wait_s:
             log.info("virtual pad ready; launch the game now (waiting up to %.0fs)", wait_s)
         self.capture = WindowCapture(
             self.cfg["window_title"],
@@ -280,6 +292,53 @@ class DSRBackend:
             self.pad.tap(button)
             time.sleep(float(wait))
 
+    def _enter_game(self) -> None:
+        """Load the save in slot 1, from the opening logos or the title screen.
+
+        A skips the logos, dismisses messages and picks Continue, so it is
+        pressed until a health bar shows that the character is in play.
+        """
+        deadline = time.monotonic() + float(self.cfg.get("load_timeout_s", 120))
+        seen = 0
+        while time.monotonic() < deadline:
+            if read_pixels(self._grab(0), self.pixels).player_hp > 0:
+                seen += 1
+                if seen >= 2:
+                    return
+                time.sleep(0.25)
+                continue
+            seen = 0
+            self.capture.ensure_focus()
+            self.pad.tap("A")
+            time.sleep(ENTER_EVERY_S)
+        raise RuntimeError(
+            "the game did not load: no health bar appeared; is the HUD on in this save?"
+        )
+
+    def _at_title_screen(self, wait_s: float = 0.0) -> bool:
+        deadline = time.monotonic() + wait_s
+        while not is_title_screen(self._grab(0)):
+            if time.monotonic() >= deadline:
+                return False
+            time.sleep(0.5)
+        return True
+
+    def _quit_to_title(self) -> None:
+        """Return to the title screen, checking that it is reached."""
+        for _ in range(QUIT_TRIES):
+            if self._at_title_screen():
+                break
+            self.capture.ensure_focus()
+            for _ in range(4):  # back out of any menu that is open
+                self.pad.tap("B")
+                time.sleep(0.3)
+            self._menu("quit_to_title")
+            if self._at_title_screen(TITLE_WAIT_S):
+                break
+        else:
+            raise RuntimeError("the title screen did not appear")
+        self.at_title = True
+
     def _grab(self, max_age: float = 0.05) -> Image:
         now = time.monotonic()
         if self._frame is None or now - self._frame_at > max_age:
@@ -318,10 +377,10 @@ class DSRBackend:
         if not self.at_title:
             if self.tracker.dead:
                 time.sleep(RESPAWN_WAIT_S)
-            self._menu("quit_to_title")
+            self._quit_to_title()
         self.saves.install(scenario.save_file)
-        self._menu("load_game")
         self.at_title = False
+        self._enter_game()
         self.pad.perform_all(scenario.entry_actions)
         self.tracker.reset()
         self._recent.clear()
@@ -338,7 +397,10 @@ class DSRBackend:
     def start_new_game(self) -> None:
         """Begin a campaign: New Game with the standard character, then hand over."""
         self.capture.focus()
-        if self._save_dir():
+        save = self._campaign_save()
+        if save:
+            self.saves.install(save)
+        elif self._save_dir():
             self.saves.clear()
         else:
             log.warning("no existing save found; New Game will make the first one")
@@ -348,7 +410,9 @@ class DSRBackend:
             cooldown_s=float(self.cfg.get("campaign_event_cooldown_s", 15)),
             bar_gone_frames=int(self.cfg.get("bar_gone_frames", 3)),
         )
-        if self.cfg["menus"].get("new_game"):
+        if save:
+            self._enter_game()
+        elif self.cfg["menus"].get("new_game"):
             self._menu("new_game")
         elif self.manual_start is not None:
             self.manual_start()
@@ -356,6 +420,13 @@ class DSRBackend:
         else:
             raise RuntimeError("set menus.new_game in the config, or start manually")
         self._check_hud()
+
+    def _campaign_save(self) -> str | None:
+        """The save of a character at the very start of the game, if there is one."""
+        name = self.cfg.get("campaign_save")
+        if name and self._save_dir() and self.saves.checkpoint_file(name).exists():
+            return str(name)
+        return None
 
     def _campaign_state(self, r: PixelReading) -> GameState:
         assert self.campaign is not None
@@ -455,10 +526,15 @@ class DSRBackend:
                 # over it.
                 self.capture.focus()
                 time.sleep(0.5)
-                self._menu("quit_to_title")
+                self._quit_to_title()
         except Exception as exc:
             log.warning("could not return the game to the title screen: %s", exc)
         finally:
+            # A game that has exited cannot save over the restored file.
+            if self.launched and not game.close(
+                self.cfg["window_title"], self.cfg.get("window_class") or ""
+            ):
+                log.warning("the game did not close, so it may save over your restored save")
             if self._saves is not None:
                 self._saves.restore()
             self.capture.close()

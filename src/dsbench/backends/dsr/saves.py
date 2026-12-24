@@ -57,8 +57,11 @@ class SaveManager:
         if self.target.exists() and not self.backup.exists():
             shutil.copy2(self.target, self.backup)
 
+    def checkpoint_file(self, save_file: str) -> Path:
+        return self.checkpoints_dir / save_file
+
     def checkpoint_path(self, save_file: str) -> Path:
-        path = self.checkpoints_dir / save_file
+        path = self.checkpoint_file(save_file)
         if not path.exists():
             raise FileNotFoundError(
                 f"checkpoint save {path} missing; see saves/README.md for how to make it"

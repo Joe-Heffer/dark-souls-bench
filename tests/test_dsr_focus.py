@@ -13,10 +13,12 @@ from PIL import Image
 
 from dsbench.backends.dsr import backend as backend_mod
 from dsbench.backends.dsr import capture as capture_mod
+from dsbench.backends.dsr import game as game_mod
 from dsbench.backends.dsr import gamepad, linux
 from dsbench.backends.dsr.backend import DSRBackend
 from dsbench.backends.dsr.capture import WindowCapture
 from dsbench.backends.dsr.pixels import PixelReading
+from dsbench.backends.dsr.saves import SAVE_NAME
 from dsbench.types import Action
 
 GAME = {
@@ -48,6 +50,9 @@ class Desktop:
         if args[:2] == ["hyprctl", "activewindow"]:
             return json.dumps({"address": self.active} if self.active else {})
         if args[:2] == ["hyprctl", "dispatch"]:
+            if "close" in args[2]:
+                self.game_open = False
+                return "ok"
             self.focus_calls.append(self.time)
             if self.can_focus:
                 self.active = "0xgame"
@@ -121,12 +126,23 @@ def test_closed_game_is_an_error_not_a_fallback(desktop: Desktop):
     assert desktop.grabs == []
 
 
+def test_one_failed_window_capture_does_not_end_window_capture(desktop: Desktop):
+    cap = make_capture()
+    desktop.window_capture = False  # the window is still opening
+    cap.grab()
+    desktop.window_capture = True
+    cap.grab()
+    assert desktop.grabs == ["-g", "-T"]
+
+
 class RecordingPad:
     def __init__(self, desktop: Desktop) -> None:
         self.desktop = desktop
         self.focused_at_press: list[bool] = []
+        self.buttons: list[str] = []
 
     def press(self, button: str) -> None:
+        self.buttons.append(button)
         self.focused_at_press.append(self.desktop.active == "0xgame")
 
     def __getattr__(self, name: str):
@@ -157,6 +173,94 @@ def test_backend_refocuses_before_quitting_to_title(desktop: Desktop, dsr):
     b.close()
     assert pad.focused_at_press
     assert all(pad.focused_at_press)
+
+
+def _title_after(monkeypatch: pytest.MonkeyPatch, pad: RecordingPad, presses: int) -> None:
+    """Show the title screen once this many buttons have been pressed."""
+    monkeypatch.setattr(backend_mod, "is_title_screen", lambda img: len(pad.buttons) >= presses)
+
+
+def test_quit_presses_the_menu_sequence_and_checks_the_title(dsr, monkeypatch):
+    b, pad = dsr
+    _title_after(monkeypatch, pad, 11)
+    b._quit_to_title()
+    quit_menu = ["START", "DPAD_LEFT", "A", "DPAD_UP", "A", "DPAD_LEFT", "A"]
+    assert pad.buttons == ["B"] * 4 + quit_menu
+    assert b.at_title
+
+
+def test_quit_tries_again_then_gives_up(dsr, monkeypatch):
+    b, pad = dsr
+    _title_after(monkeypatch, pad, 22)
+    b._quit_to_title()
+    assert len(pad.buttons) == 22
+    _title_after(monkeypatch, pad, 10_000)
+    b.at_title = False
+    with pytest.raises(RuntimeError, match="title screen did not appear"):
+        b._quit_to_title()
+    assert not b.at_title
+
+
+def test_entering_the_game_presses_a_until_the_health_bar_shows(dsr, monkeypatch):
+    b, pad = dsr
+    monkeypatch.setattr(
+        backend_mod, "read_pixels", lambda img, cfg: _hp(1.0 if len(pad.buttons) >= 5 else 0.0)
+    )
+    b._enter_game()
+    assert pad.buttons == ["A"] * 5
+
+
+def test_entering_the_game_gives_up_without_a_health_bar(dsr, monkeypatch):
+    b, _ = dsr
+    _readings(monkeypatch, _hp(0.0))
+    with pytest.raises(RuntimeError, match="did not load"):
+        b._enter_game()
+
+
+def test_campaign_starts_from_its_save(dsr, monkeypatch, tmp_path):
+    b, _ = dsr
+    game_dir, checkpoints = tmp_path / "game", tmp_path / "saves"
+    game_dir.mkdir()
+    checkpoints.mkdir()
+    (game_dir / SAVE_NAME).write_bytes(b"mine")
+    (checkpoints / "new_game.sl2").write_bytes(b"fresh")
+    monkeypatch.setattr(b, "_save_dir", lambda: game_dir)
+    b.cfg["checkpoints_dir"] = str(checkpoints)
+    b.manual_start = lambda: pytest.fail("asked for a person")
+    _readings(monkeypatch, _hp(1.0))
+    b.start_new_game()
+    assert (game_dir / SAVE_NAME).read_bytes() == b"fresh"
+    b.close()
+    assert (game_dir / SAVE_NAME).read_bytes() == b"mine"
+
+
+def test_launched_game_is_closed_before_the_save_is_restored(desktop: Desktop, dsr, monkeypatch):
+    b, _ = dsr
+    b.launched = True
+    monkeypatch.setattr(game_mod, "time", backend_mod.time)
+    monkeypatch.setattr(game_mod.close, "__defaults__", (30.0, lambda title: desktop.game_open))
+    open_at_restore: list[bool] = []
+    b._saves = SimpleNamespace(restore=lambda: open_at_restore.append(desktop.game_open))
+    b.close()
+    assert open_at_restore == [False]
+
+
+def test_close_waits_for_the_process_not_just_the_window(desktop: Desktop, monkeypatch):
+    monkeypatch.setattr(game_mod, "time", backend_mod.time)
+    monkeypatch.setattr(game_mod.sys, "platform", "linux")
+    assert game_mod.close(GAME["title"], GAME["class"], running=lambda t: desktop.time < 3)
+    assert not desktop.game_open
+    assert not game_mod.close(GAME["title"], GAME["class"], 5, running=lambda t: True)
+
+
+def test_running_game_is_found_by_its_command_line(monkeypatch, tmp_path):
+    monkeypatch.setattr(game_mod.sys, "platform", "linux")
+    (tmp_path / "10").mkdir()
+    (tmp_path / "10" / "cmdline").write_bytes(b"grep\0DarkSoulsRemastered.exe.log\0")
+    assert not game_mod.is_running("", proc=tmp_path)
+    (tmp_path / "11").mkdir()
+    (tmp_path / "11" / "cmdline").write_bytes(b"S:\\DARK SOULS\\DarkSoulsRemastered.exe\0")
+    assert game_mod.is_running("", proc=tmp_path)
 
 
 def test_close_restores_the_save_even_if_the_game_has_gone(desktop: Desktop, dsr):

@@ -39,7 +39,7 @@ These parts are written against the default game layout but have not yet been co
 
 1. `dsbench calibrate` shows HP, stamina and boss HP tracking the bars.
 2. The window title in `config.yaml` matches (`DARK SOULS™: REMASTERED`).
-3. `menus.quit_to_title` and `menus.load_game` reach the title screen and load slot 1. Adjust the button lists and waits if not.
+3. `menus.quit_to_title` reaches the title screen, and pressing A from there loads slot 1. Adjust the button list and waits if not.
 4. `entry_actions` for each scenario walks through the fog gate and the boss bar appears.
 5. A full attempt with the scripted agent ends with the right outcome:
    ```powershell
@@ -50,7 +50,7 @@ These parts are written against the default game layout but have not yet been co
    uv run dsbench run --backend dsr --agent claude --only asylum_demon --attempts 1
    ```
 
-Start each run with the game on the title screen ("Press any button" already dismissed) and the game window in front. Do not touch the mouse or keyboard while it runs.
+Start each run with the game at "Press any button" and its window in front, or use `--launch` (untested on Windows). Do not touch the mouse or keyboard while it runs.
 
 ## Optional: memory reading
 
