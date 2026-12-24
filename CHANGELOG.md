@@ -7,6 +7,9 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+* Assistance for every model, described in `docs/methodology.md`: general tips, notes when the agent seems stuck, and 20 steps of history instead of 8. `--no-assistance` turns it off. `run.json` records the version, and reports and the dashboard keep different versions apart.
+* Campaign milestones (bonfire lit, boss reached), which separate runs that defeat no boss. Not yet checked against the real game.
+* `view_change`, `feedback` and `rejected` in step records.
 * `--launch` for `dsbench run` and `dsbench campaign`: start the real game through Steam, and close it before the player's save is restored.
 * Campaigns start from `saves/new_game.sl2` if it exists, so nobody has to create the character.
 * `dsbench game status`, `close` and `keep-save`, and a `run-benchmark` agent skill, for starting and checking runs without looking at the screen.
@@ -28,6 +31,8 @@ All notable changes are recorded here. The format follows
 
 ### Changed
 * **Results from before these changes are not comparable with later ones.**
+* One invalid action no longer wastes the whole step: the actions before it are performed, and the agent is told what was wrong. For agents, `move` and `sprint` with direction `none` go forward.
+* Campaign notes can be up to 1500 characters (was 600), and empty notes keep the old ones.
 * Extra screenshots (`--frames`) now come from about 0.2 s before the current one, to show motion, instead of from earlier steps.
 * The actions left in a step are dropped after a big hit (15% of full health), a death or a win. A victory or death banner that appears during a long step is no longer missed.
 * pass@1 is the headline metric and reports are ranked by it, then by mean damage. Bosses beaten and the score are still reported.

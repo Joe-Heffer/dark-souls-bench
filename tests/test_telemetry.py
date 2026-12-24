@@ -120,7 +120,8 @@ def test_campaign_records_events_on_one_clock(tmp_path):
     assert result.metrics["game_events"]["died"] == result.deaths
     assert result.metrics["damage_taken"] >= result.deaths
     assert load_campaign(run) == result
-    assert len(load_events(run)) == result.deaths + result.bosses_defeated
+    expected = result.deaths + result.bosses_defeated + len(result.milestones)
+    assert len(load_events(run)) == expected
 
 
 def test_claude_traces(tmp_path, easy):
@@ -169,6 +170,8 @@ def test_openrouter_trace(easy):
         motion_frames=[],
         history=[],
         show_hud=True,
+        assist=True,
+        feedback=[],
     )
     trace = agent.act(obs).trace
     assert (trace["response_id"], trace["provider"]) == ("gen-1", "SomeHost")

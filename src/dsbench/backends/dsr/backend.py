@@ -99,6 +99,10 @@ class CampaignTracker:
     screen recently and nearly empty. A boss bar that empties and disappears
     while the player is alive also counts. Each kind of event has a cooldown
     so one banner is counted once.
+
+    It also notes two milestones. A boss has been reached once its health bar has
+    stayed up for `boss_bar_s`. A bonfire has been lit when gold banner text
+    appears with no boss fight or kill in the last `recent_boss_s`.
     """
 
     def __init__(
@@ -107,7 +111,12 @@ class CampaignTracker:
         recent_boss_s: float = 30.0,
         low_boss: float = 0.25,
         bar_gone_frames: int = 3,
+        boss_bar_s: float = 2.0,
     ):
+        self.boss_bar_s = boss_bar_s
+        self.bonfire_lit = False
+        self.boss_reached = False
+        self._bar_since: float | None = None
         self.cooldown_s = cooldown_s
         self.recent_boss_s = recent_boss_s
         self.low_boss = low_boss
@@ -150,6 +159,15 @@ class CampaignTracker:
             self._last_kill = now
             self._boss_seen_at = None
             events.append("boss_defeated")
+        # Milestones are not returned as events: those cut the agent's actions short.
+        if r.boss_hp > 0:
+            self._bar_since = now if self._bar_since is None else self._bar_since
+            self.boss_reached |= now - self._bar_since >= self.boss_bar_s
+        else:
+            self._bar_since = None
+        after_kill = now - self._last_kill <= self.recent_boss_s
+        if r.banner_text and not r.death_banner and not recent and not after_kill:
+            self.bonfire_lit = True
         return events
 
 
@@ -441,6 +459,8 @@ class DSRBackend:
             boss_visible=r.boss_hp > 0,
             bosses_defeated=self.campaign.kills,
             deaths=self.campaign.deaths,
+            bonfire_lit=self.campaign.bonfire_lit,
+            boss_reached=self.campaign.boss_reached,
         )
 
     def read_state(self) -> GameState:

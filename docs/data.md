@@ -15,7 +15,7 @@ Runs on the `mock` backend are simulator results, not benchmark results. Filter 
 | `game_events/<scenario>_<n>.jsonl` | game event | Each action performed and, on the simulator, each hit, dodge and heal. |
 | `traces/<scenario>_<n>.jsonl` | model call | The prompt text and the full reply. Model agents only, plus any agent exception. |
 | `prompts/<id>.json` | distinct prompt | System prompt and tool definitions, named by `prompt_id` in traces. |
-| `events.jsonl`, `events/` | campaign kill or death | Time, step and screenshot (campaign only). |
+| `events.jsonl`, `events/` | campaign kill, death or first milestone | Time, step and screenshot (campaign only). |
 | `final_frames/<scenario>_<n>.jpg` | attempt | The screen when the attempt ended. |
 | `frames/<scenario>_<n>/<step>.jpg` | step | Every screenshot, only with `--save-frames`. |
 
@@ -30,6 +30,8 @@ Campaign files are named `campaign_1`.
 `actions` is what the agent asked for. `performed` is how many of them were started and `interrupted` says why the rest were dropped (`hit`, `died` or `boss_defeated`). `timed_out` marks a step where the model did not reply within `--decision-timeout`.
 
 `state_before` is what the agent decided from and `state_after` is the state once its actions had finished. Both hold HP, stamina, Estus, boss HP and the win, death and campaign counters. `player_hp` and `boss_hp` repeat the values after the step.
+
+`rejected` says why some of the agent's actions could not be used. If the first one was bad, `error` is set as well and the step is a `wait`. `feedback` lists the stuck notes the agent was shown before it decided. `view_change` is how far the screenshot differs from the previous step's: 0 is the same view and about 1 a different one (see [Assistance](methodology.md#assistance)). It is null if either screenshot is missing.
 
 ## Game events
 
@@ -56,7 +58,7 @@ If a model call raises, the row has `exception` and `message` (and `status_code`
 
 ## Metrics
 
-`metrics` in each attempt, and in a campaign's `summary.json`, holds totals: performed `actions` by type, `tokens` by kind, `errors` by kind, `game_events` by kind, `fallback_models`, `think_s`, `act_s`, `observe_s`, `estus_used`, `lowest_player_hp` and `final_state`.
+`metrics` in each attempt, and in a campaign's `summary.json`, holds totals: performed `actions` by type, `tokens` by kind, `errors` by kind, `game_events` by kind, `fallback_models`, `think_s`, `act_s`, `observe_s`, `estus_used`, `lowest_player_hp` and `final_state`. A campaign's `summary.json` also has `milestones`: when each was first reached, in seconds.
 
 `damage_taken`, `healing` and `damage_dealt` are in health bars (1.0 is one full bar) and `damage_taken_steps` and `damage_dealt_steps` count the readings at which HP had dropped. They are worked out from the state before and after each step, so damage healed within one step is missed, and on the real game they inherit any error in reading the bars. They are diagnostics and take no part in scoring.
 

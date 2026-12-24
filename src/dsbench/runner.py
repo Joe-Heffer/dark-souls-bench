@@ -10,6 +10,7 @@ from dataclasses import asdict
 from typing import Any
 
 from .agents.base import Agent, require_known_cost
+from .assist import HISTORY_LEN, UNASSISTED_HISTORY_LEN, Coach
 from .backends.base import CampaignBackend, GameBackend
 from .results import RunRecorder
 from .scenarios import Scenario, campaign_scenario
@@ -30,8 +31,6 @@ from .types import (
 )
 
 log = logging.getLogger(__name__)
-
-HISTORY_LEN = 8
 
 
 def _percentile(values: list[float], q: float) -> float:
@@ -102,12 +101,19 @@ def _motion_count(agent: Agent) -> int:
     return max(0, int(getattr(agent, "frames_in_context", 1)) - 1)
 
 
-def _describe(actions: list[Action], report: ActReport) -> str:
+def _describe(actions: list[Action], report: ActReport, decision: AgentDecision) -> str:
     """The actions that were performed, for the agent's history."""
+    if decision.timed_out:
+        return "waited [you took too long to answer]"
+    if decision.error:
+        reason = f"your reply could not be used: {decision.rejected}"
+        return f"waited [{reason if decision.rejected else 'no usable reply'}]"
     text = ", ".join(a.describe() for a in actions[: report.performed]) or "nothing"
     if report.interrupted:
         dropped = len(actions) - report.performed
         text += f" [cut short: {report.interrupted}; {dropped} action(s) dropped]"
+    if decision.rejected:
+        text += f" [the actions after these could not be used: {decision.rejected}]"
     return text
 
 
@@ -122,7 +128,13 @@ class _Episode:
         attempt: int,
         recorder: RunRecorder | None,
         simulate_latency: bool,
+        *,
+        campaign: bool,
+        assist: bool,
     ):
+        self.assist = assist
+        self.coach = Coach(campaign)
+        self.history: deque[str] = deque(maxlen=HISTORY_LEN if assist else UNASSISTED_HISTORY_LEN)
         self.backend = backend
         self.agent = agent
         self.scenario_id = scenario_id
@@ -146,6 +158,18 @@ class _Episode:
         self.metrics.observe_s += seconds
         return frame, motion_frames, seconds
 
+    def coaching(self, frame: bytes | None) -> dict[str, Any]:
+        """The parts of the next observation that show the agent whether it is stuck."""
+        change = self.coach.look(frame)
+        if self.assist and self.coach.blocked and self.history:
+            self.history[-1] += " (the view barely changed)"
+        return {
+            "history": list(self.history),
+            "assist": self.assist,
+            "feedback": self.coach.hints() if self.assist else [],
+            "view_change": None if change is None else round(change, 3),
+        }
+
     def _log_events(self, step: int, phase: str, events: list[GameEvent]) -> None:
         self.metrics.game_events(events)
         if self.recorder:
@@ -153,10 +177,11 @@ class _Episode:
                 self.scenario_id, self.attempt, step, phase, events, self.start
             )
 
-    def play_step(
-        self, obs: Observation, observe_s: float
-    ) -> tuple[list[Action], ActReport, GameState]:
-        """Ask the agent, perform its actions and record both."""
+    def play_step(self, obs: Observation, observe_s: float) -> tuple[str, GameState]:
+        """Ask the agent, perform its actions and record both.
+
+        Returns what was done, in words for the agent's history, and the new state.
+        """
         rec, sid, n = self.recorder, self.scenario_id, self.attempt
         frame_file = rec.save_frame(sid, n, obs.step, obs.frame_jpeg) if rec else None
 
@@ -188,6 +213,7 @@ class _Episode:
         self.usage.interrupted += report.interrupted is not None
         after = self.backend.read_state()
         self.metrics.state(after)
+        self.coach.acted(actions[: report.performed], after, report.interrupted)
         if rec:
             rec.record_step(
                 sid,
@@ -215,9 +241,12 @@ class _Episode:
                     state_after=asdict(after),
                     frame=frame_file,
                     frame_bytes=len(obs.frame_jpeg or b""),
+                    rejected=decision.rejected,
+                    feedback=obs.feedback,
+                    view_change=obs.view_change,
                 ),
             )
-        return actions, report, after
+        return _describe(actions, report, decision), after
 
     def save_final_frame(self) -> None:
         if not self.recorder:
@@ -238,14 +267,23 @@ def run_attempt(
     max_steps: int = 2000,
     show_hud: bool = True,
     simulate_latency: bool = True,
+    assist: bool = True,
 ) -> AttemptResult:
     backend.load_checkpoint(scenario, attempt)
     agent.reset(scenario)
-    episode = _Episode(backend, agent, scenario.id, attempt, recorder, simulate_latency)
+    episode = _Episode(
+        backend,
+        agent,
+        scenario.id,
+        attempt,
+        recorder,
+        simulate_latency,
+        campaign=False,
+        assist=assist,
+    )
     start_boss = backend.read_state()
     boss_max = start_boss.boss_hp_max or 1.0
 
-    history: deque[str] = deque(maxlen=HISTORY_LEN)
     usage, metrics = episode.usage, episode.metrics
     motion = _motion_count(agent)
     lowest_boss_hp = start_boss.boss_hp
@@ -276,13 +314,13 @@ def run_attempt(
                 time_limit_s=scenario.time_limit_s,
                 state=state,
                 frame_jpeg=frame,
-                history=list(history),
                 show_hud=show_hud,
                 motion_frames=motion_frames,
+                **episode.coaching(frame),
             )
-            actions, report, after = episode.play_step(obs, observe_s)
-            history.append(
-                f"t={elapsed:5.1f}s {_describe(actions, report)}"
+            done, after = episode.play_step(obs, observe_s)
+            episode.history.append(
+                f"t={elapsed:5.1f}s {done}"
                 f" -> player HP {after.player_hp_fraction:.0%},"
                 f" boss HP {after.boss_hp_fraction:.0%}"
             )
@@ -350,21 +388,32 @@ def run_campaign(
     max_cost_usd: float | None = None,
     show_hud: bool = True,
     simulate_latency: bool = True,
+    assist: bool = True,
 ) -> CampaignResult:
     """Play from New Game until the time budget, step limit or cost cap runs out.
 
     Deaths do not end the run. Boss kills and deaths are logged as events,
+    as are the milestones,
     each with the frame on screen when it was detected.
     """
     require_known_cost(agent, max_cost_usd)
     backend.start_new_game()
     agent.reset(campaign_scenario(budget_s))
-    episode = _Episode(backend, agent, "campaign", 1, recorder, simulate_latency)
-    history: deque[str] = deque(maxlen=HISTORY_LEN)
+    episode = _Episode(
+        backend,
+        agent,
+        "campaign",
+        1,
+        recorder,
+        simulate_latency,
+        campaign=True,
+        assist=assist,
+    )
     usage, metrics = episode.usage, episode.metrics
     motion = _motion_count(agent)
     kills = deaths = 0
     boss_times: list[float] = []
+    milestones: dict[str, float] = {}
     outcome, error = "max_steps", None
     step = 0
 
@@ -384,6 +433,18 @@ def run_campaign(
                     if kind == "boss_defeated":
                         boss_times.append(event.elapsed_s)
             kills, deaths = state.bosses_defeated, state.deaths
+            # A kill shows that a boss was reached, even if its health bar was not seen.
+            reached = {
+                "bonfire_lit": state.bonfire_lit,
+                "boss_reached": state.boss_reached or kills > 0,
+            }
+            for kind, done_now in reached.items():
+                if done_now and kind not in milestones:
+                    log.info("  %s at %.0fs (step %d)", kind, elapsed, step)
+                    milestones[kind] = round(elapsed, 2)
+                    if recorder:
+                        event = CampaignEvent(kind, step, milestones[kind], 1)
+                        recorder.record_event(event, frame)
             if elapsed >= budget_s:
                 outcome = "budget"
                 break
@@ -397,13 +458,13 @@ def run_campaign(
                 time_limit_s=budget_s,
                 state=state,
                 frame_jpeg=frame,
-                history=list(history),
                 show_hud=show_hud,
                 motion_frames=motion_frames,
+                **episode.coaching(frame),
             )
-            actions, report, after = episode.play_step(obs, observe_s)
-            history.append(
-                f"t={elapsed:6.1f}s {_describe(actions, report)}"
+            done, after = episode.play_step(obs, observe_s)
+            episode.history.append(
+                f"t={elapsed:6.1f}s {done}"
                 f" -> player HP {after.player_hp_fraction:.0%}"
                 + (f", boss HP {after.boss_hp_fraction:.0%}" if after.boss_visible else "")
             )
@@ -431,4 +492,5 @@ def run_campaign(
         timeout_steps=usage.timeouts,
         interrupted_steps=usage.interrupted,
         metrics=metrics.to_dict(),
+        milestones=milestones,
     )

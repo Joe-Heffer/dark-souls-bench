@@ -60,6 +60,7 @@ class MockCampaignBackend:
         self.area = 0
         self.kills = 0
         self.deaths = 0
+        self.bonfire_lit = self.boss_reached = False
         self.in_fight = False
         self._events: list[GameEvent] = []
         self._respawn()
@@ -69,6 +70,7 @@ class MockCampaignBackend:
             s = self.fight.read_state()
             s.boss_defeated = s.player_dead = False
             s.bosses_defeated, s.deaths = self.kills, self.deaths
+            s.bonfire_lit, s.boss_reached = self.bonfire_lit, self.boss_reached
             return s
         return GameState(
             player_hp=max(self.hp, 0.0),
@@ -81,6 +83,8 @@ class MockCampaignBackend:
             boss_visible=False,
             bosses_defeated=self.kills,
             deaths=self.deaths,
+            bonfire_lit=self.bonfire_lit,
+            boss_reached=self.boss_reached,
         )
 
     def observe(self) -> bytes | None:
@@ -195,6 +199,9 @@ class MockCampaignBackend:
                 self._log("heal", self.t, amount=self.hp - before)
         elif a.type is ActionType.INTERACT and self.progress >= AREA_LENGTH:
             self._enter_fight()
+        elif a.type is ActionType.INTERACT and self.progress == 0:
+            self.bonfire_lit = True
+            self._pass(0.5, moving=False)
         elif a.type in (ActionType.CAMERA, ActionType.WAIT, ActionType.BLOCK):
             self._pass(dur, moving=False)
         else:
@@ -204,7 +211,7 @@ class MockCampaignBackend:
         self.fight.load_checkpoint(self.areas[self.area], attempt=self.deaths + 1)
         self.fight.hp = self.hp
         self.fight.estus = self.estus
-        self.in_fight = True
+        self.in_fight = self.boss_reached = True
         self._log("fight_started", self.t, boss=self.areas[self.area].id, area=self.area + 1)
 
     def _in_fight(self, step: Callable[[], object], index: int = 0) -> None:

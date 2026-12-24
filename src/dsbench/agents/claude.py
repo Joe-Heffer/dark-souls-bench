@@ -6,7 +6,7 @@ actions and the last few frames. Keeping requests stateless bounds the
 context size and latency, which matter because the game does not pause.
 
 In campaign mode (New Game) the model also keeps a short notes scratchpad: it
-rewrites the notes every step and sees them on the next, which gives it some
+can rewrite the notes at every step and sees them on the next, which gives it some
 memory across a run of hours without a growing context.
 """
 
@@ -17,24 +17,29 @@ import json
 import os
 from typing import Any
 
+from ..assist import BOSS_TIPS, CAMPAIGN_TIPS
 from ..scenarios import Scenario
 from ..telemetry import jsonable
 from ..types import (
     BOSS_ACTIONS,
     CAMPAIGN_ACTIONS,
-    CAMPAIGN_ONLY,
     MAX_ACTIONS_PER_STEP,
     MAX_DURATION_MS,
     MIN_DURATION_MS,
     WAIT,
-    ActionError,
     ActionType,
     AgentDecision,
     Direction,
     Observation,
-    parse_actions,
 )
-from .base import DEFAULT_DECISION_TIMEOUT_S, DecisionTimeout, labelled_frames
+from .base import (
+    DEFAULT_DECISION_TIMEOUT_S,
+    NOTES_LIMIT,
+    DecisionTimeout,
+    labelled_frames,
+    read_act_call,
+    user_text,
+)
 
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
 # Models with no server-side refusal fallback: the `fallbacks` parameter is not sent.
@@ -77,8 +82,14 @@ towards the boss):
 * camera(direction, duration_ms): turn the camera.
 * wait(duration_ms): do nothing.
 
-duration_ms is clamped to {MIN_DURATION_MS}-{MAX_DURATION_MS} and only matters for
-move, block, camera and wait. Use direction "none" where no direction applies.
+Every action needs a type, a direction and a duration_ms, for example
+{{"type": "move", "direction": "forward", "duration_ms": 800}}.
+* camera needs a real direction: left, right, forward (up) or back (down).
+  "none" is an error there. For move, "none" means forward.
+* Use direction "none" for actions listed without one.
+* duration_ms is clamped to {MIN_DURATION_MS}-{MAX_DURATION_MS} and only matters for
+  move, block, camera and wait.
+An action that breaks these rules is dropped, along with those after it.
 
 Stamina regenerates when you are not attacking, rolling or blocking. With no
 stamina you cannot attack or roll. Watch the boss's wind-up animations and
@@ -119,9 +130,15 @@ towards the target):
 * menu_back: the B button in menus (closes them; outside menus it rolls).
 * wait(duration_ms): do nothing.
 
-duration_ms is clamped to {MIN_DURATION_MS}-{MAX_DURATION_MS} and only matters for
-move, sprint, block, camera and wait. Use direction "none" where no direction
-applies.
+Every action needs a type, a direction and a duration_ms, for example
+{{"type": "camera", "direction": "left", "duration_ms": 800}}.
+* camera needs a real direction: left, right, forward (up) or back (down). dpad
+  needs forward, back, left or right. "none" is an error for both. For move and
+  sprint, "none" means forward.
+* Use direction "none" for actions listed without one.
+* duration_ms is clamped to {MIN_DURATION_MS}-{MAX_DURATION_MS} and only matters for
+  move, sprint, block, camera and wait.
+An action that breaks these rules is dropped, along with those after it.
 
 Tips: rest at bonfires (interact) to refill Estus and set your respawn point.
 Dying drops your souls where you died; the run continues from the last bonfire.
@@ -130,7 +147,11 @@ your notes to remember where you are, where you have been, and what to try next.
 """
 
 
-NOTES_LIMIT = 600
+def system_prompt(campaign: bool, assist: bool) -> str:
+    """The fixed instructions, with the general tips if the run has assistance."""
+    if campaign:
+        return CAMPAIGN_PROMPT + (CAMPAIGN_TIPS if assist else "")
+    return SYSTEM_PROMPT + (BOSS_TIPS if assist else "")
 
 
 def make_act_tool(actions: list[ActionType], with_notes: bool = False) -> dict[str, Any]:
@@ -148,7 +169,14 @@ def make_act_tool(actions: list[ActionType], with_notes: bool = False) -> dict[s
                 "required": ["type", "direction", "duration_ms"],
                 "properties": {
                     "type": {"type": "string", "enum": [t.value for t in actions]},
-                    "direction": {"type": "string", "enum": [d.value for d in Direction]},
+                    "direction": {
+                        "type": "string",
+                        "enum": [d.value for d in Direction],
+                        "description": (
+                            "Which way to move, roll or turn. Never none for "
+                            + ("camera or dpad." if with_notes else "camera.")
+                        ),
+                    },
                     "duration_ms": {
                         "type": "integer",
                         "description": f"{MIN_DURATION_MS}-{MAX_DURATION_MS}",
@@ -163,7 +191,8 @@ def make_act_tool(actions: list[ActionType], with_notes: bool = False) -> dict[s
             "type": "string",
             "description": (
                 f"Your notes for future turns, at most {NOTES_LIMIT} characters: where "
-                "you are, goals, what worked. They replace your previous notes."
+                "you are, where you have been, goals, what worked and what did not. They "
+                "replace your previous notes. Send an empty string to keep those as they are."
             ),
         }
         required.append("notes")
@@ -287,27 +316,7 @@ class ClaudeAgent:
                     },
                 }
             )
-        sc = self.scenario
-        lines = []
-        if sc and self.campaign:
-            lines.append(sc.brief)
-            st = obs.state
-            lines.append(
-                f"Bosses defeated so far: {st.bosses_defeated}. Deaths so far: {st.deaths}."
-            )
-        elif sc:
-            lines.append(f"Boss: {sc.name}. {sc.brief}".strip())
-        lines.append(f"Step {obs.step}. Time {obs.elapsed_s:.1f}s of {obs.time_limit_s:.0f}s.")
-        if obs.show_hud:
-            lines.append(obs.state.hud_text())
-        if self.campaign:
-            lines.append(f"Your notes:\n{self.notes}" if self.notes else "You have no notes yet.")
-        if obs.history:
-            lines.append("Recent actions and results:\n" + "\n".join(obs.history))
-        else:
-            lines.append("The game is starting." if self.campaign else "The fight is starting.")
-        lines.append("Call the act tool now.")
-        content.append({"type": "text", "text": "\n\n".join(lines)})
+        content.append({"type": "text", "text": user_text(obs, self.scenario, self.notes)})
 
         request: dict[str, Any] = {
             "model": self.model,
@@ -315,7 +324,7 @@ class ClaudeAgent:
             "system": [
                 {
                     "type": "text",
-                    "text": CAMPAIGN_PROMPT if self.campaign else SYSTEM_PROMPT,
+                    "text": system_prompt(self.campaign, obs.assist),
                     "cache_control": {"type": "ephemeral"},
                 }
             ],
@@ -393,17 +402,6 @@ class ClaudeAgent:
                         return AgentDecision(
                             [WAIT], usage=usage, cost_usd=cost, error="invalid tool JSON"
                         )
-                try:
-                    actions = parse_actions(raw.get("actions"))
-                    if not self.campaign and any(a.type in CAMPAIGN_ONLY for a in actions):
-                        raise ActionError("campaign-only action in a boss fight")
-                except (ActionError, AttributeError) as exc:
-                    return AgentDecision(
-                        [WAIT], usage=usage, cost_usd=cost, error=f"invalid actions: {exc}"
-                    )
-                if self.campaign and isinstance(raw.get("notes"), str):
-                    self.notes = raw["notes"][:NOTES_LIMIT]
-                return AgentDecision(
-                    actions, note=str(raw.get("thought", ""))[:500], usage=usage, cost_usd=cost
-                )
+                decision, self.notes = read_act_call(raw, self.campaign, self.notes, usage, cost)
+                return decision
         return AgentDecision([WAIT], usage=usage, cost_usd=cost, error="no act tool call")

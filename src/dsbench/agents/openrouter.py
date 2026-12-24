@@ -28,15 +28,18 @@ from ..telemetry import jsonable
 from ..types import (
     BOSS_ACTIONS,
     CAMPAIGN_ACTIONS,
-    CAMPAIGN_ONLY,
     WAIT,
-    ActionError,
     AgentDecision,
     Observation,
-    parse_actions,
 )
-from .base import DEFAULT_DECISION_TIMEOUT_S, DecisionTimeout, labelled_frames
-from .claude import CAMPAIGN_PROMPT, NOTES_LIMIT, SYSTEM_PROMPT, make_act_tool
+from .base import (
+    DEFAULT_DECISION_TIMEOUT_S,
+    DecisionTimeout,
+    labelled_frames,
+    read_act_call,
+    user_text,
+)
+from .claude import make_act_tool, system_prompt
 
 BASE_URL = "https://openrouter.ai/api/v1"
 API_KEY_ENV = "OPENROUTER_API_KEY"
@@ -248,33 +251,13 @@ class OpenRouterAgent:
             content.append(
                 {"type": "image_url", "image_url": {"url": f"data:image/jpeg;base64,{b64}"}}
             )
-        sc = self.scenario
-        lines = []
-        if sc and self.campaign:
-            lines.append(sc.brief)
-            st = obs.state
-            lines.append(
-                f"Bosses defeated so far: {st.bosses_defeated}. Deaths so far: {st.deaths}."
-            )
-        elif sc:
-            lines.append(f"Boss: {sc.name}. {sc.brief}".strip())
-        lines.append(f"Step {obs.step}. Time {obs.elapsed_s:.1f}s of {obs.time_limit_s:.0f}s.")
-        if obs.show_hud:
-            lines.append(obs.state.hud_text())
-        if self.campaign:
-            lines.append(f"Your notes:\n{self.notes}" if self.notes else "You have no notes yet.")
-        if obs.history:
-            lines.append("Recent actions and results:\n" + "\n".join(obs.history))
-        else:
-            lines.append("The game is starting." if self.campaign else "The fight is starting.")
-        lines.append("Call the act tool now.")
-        content.append({"type": "text", "text": "\n\n".join(lines)})
+        content.append({"type": "text", "text": user_text(obs, self.scenario, self.notes)})
 
         request: dict[str, Any] = {
             "model": self.model,
             "max_tokens": self.max_tokens,
             "messages": [
-                {"role": "system", "content": CAMPAIGN_PROMPT if self.campaign else SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt(self.campaign, obs.assist)},
                 {"role": "user", "content": content},
             ],
             "tools": [CAMPAIGN_ACT_TOOL if self.campaign else ACT_TOOL],
@@ -350,17 +333,6 @@ class OpenRouterAgent:
                     return AgentDecision(
                         [WAIT], usage=usage, cost_usd=cost, error="invalid tool JSON"
                     )
-            try:
-                actions = parse_actions(raw.get("actions"))
-                if not self.campaign and any(a.type in CAMPAIGN_ONLY for a in actions):
-                    raise ActionError("campaign-only action in a boss fight")
-            except (ActionError, AttributeError) as exc:
-                return AgentDecision(
-                    [WAIT], usage=usage, cost_usd=cost, error=f"invalid actions: {exc}"
-                )
-            if self.campaign and isinstance(raw.get("notes"), str):
-                self.notes = raw["notes"][:NOTES_LIMIT]
-            return AgentDecision(
-                actions, note=str(raw.get("thought", ""))[:500], usage=usage, cost_usd=cost
-            )
+            decision, self.notes = read_act_call(raw, self.campaign, self.notes, usage, cost)
+            return decision
         return AgentDecision([WAIT], usage=usage, cost_usd=cost, error="no act tool call")

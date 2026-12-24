@@ -136,6 +136,35 @@ def parse_actions(items: Any) -> list[Action]:
     return [Action.from_dict(item) for item in items[:MAX_ACTIONS_PER_STEP]]
 
 
+def parse_usable_actions(items: Any, allowed: list[ActionType]) -> tuple[list[Action], str | None]:
+    """The actions up to the first one that cannot be used, and what was wrong with it.
+
+    Later actions are left out too, as they were planned to follow the bad one.
+    Raises ActionError if there is nothing to perform.
+    """
+    if not isinstance(items, list) or not items:
+        raise ActionError("actions must be a non-empty list")
+    actions: list[Action] = []
+    for item in items[:MAX_ACTIONS_PER_STEP]:
+        # The prompts say that "none" means forward for these two.
+        if (
+            isinstance(item, dict)
+            and item.get("type") in ("move", "sprint")
+            and item.get("direction", "none") in ("none", None)
+        ):
+            item = item | {"direction": "forward"}
+        try:
+            action = Action.from_dict(item)
+            if action.type not in allowed:
+                raise ActionError(f"campaign-only action in a boss fight: {action.type.value}")
+        except ActionError as exc:
+            if not actions:
+                raise
+            return actions, str(exc)
+        actions.append(action)
+    return actions, None
+
+
 # Losing this fraction of full health while actions run drops the rest of them.
 HIT_INTERRUPT_FRACTION = 0.15
 
@@ -159,6 +188,9 @@ class GameState:
     # Campaign mode: running totals since New Game.
     bosses_defeated: int = 0
     deaths: int = 0
+    # Campaign mode: milestones, which stay True once reached.
+    bonfire_lit: bool = False
+    boss_reached: bool = False
 
     @property
     def player_hp_fraction(self) -> float:
@@ -210,6 +242,9 @@ class Observation:
     history: list[str] = field(default_factory=list)
     show_hud: bool = True
     motion_frames: list[Frame] = field(default_factory=list)  # oldest first
+    assist: bool = True  # whether to give the agent the general tips (see assist.py)
+    feedback: list[str] = field(default_factory=list)  # signs that the agent is stuck
+    view_change: float | None = None  # since the last step's screenshot; for the logs
 
 
 @dataclass
@@ -220,6 +255,8 @@ class AgentDecision:
     cost_usd: float | None = None
     error: str | None = None
     timed_out: bool = False
+    # What was wrong with an action that could not be used. The agent is told.
+    rejected: str | None = None
     # What was asked and answered, for analysis only (written to traces/). A
     # "system" and "tools" entry is stored once per run rather than every step.
     trace: dict[str, Any] = field(default_factory=dict)
@@ -258,6 +295,9 @@ class StepRecord:
     state_after: dict[str, Any] = field(default_factory=dict)
     frame: str | None = None  # frame file relative to the run (with --save-frames)
     frame_bytes: int = 0
+    rejected: str | None = None  # why some of the agent's actions could not be used
+    feedback: list[str] = field(default_factory=list)  # what the agent was told about being stuck
+    view_change: float | None = None  # since the last step's screenshot (see assist.py)
 
 
 def _known(cls: type[Any], data: dict[str, Any]) -> dict[str, Any]:
@@ -268,9 +308,9 @@ def _known(cls: type[Any], data: dict[str, Any]) -> dict[str, Any]:
 
 @dataclass
 class CampaignEvent:
-    """Something that happened during a campaign: a boss kill or a death."""
+    """Something that happened during a campaign: a boss kill, a death or a milestone."""
 
-    kind: str  # "boss_defeated" | "died"
+    kind: str  # "boss_defeated" | "died" | "bonfire_lit" | "boss_reached"
     step: int
     elapsed_s: float
     count: int  # running total of this kind, including this one
@@ -334,6 +374,17 @@ class CampaignResult:
     timeout_steps: int = 0
     interrupted_steps: int = 0
     metrics: dict[str, Any] = field(default_factory=dict)  # see telemetry.Metrics
+    milestones: dict[str, float] = field(default_factory=dict)  # when each was reached
+
+    @property
+    def rank_key(self) -> tuple[int, int, float]:
+        """Sorts best first: bosses, then who got there sooner.
+
+        Milestones only separate runs that defeated no boss.
+        """
+        if self.bosses_defeated:
+            return -self.bosses_defeated, 0, sum(self.boss_times_s)
+        return 0, -len(self.milestones), sum(self.milestones.values())
 
     def to_dict(self) -> dict[str, Any]:
         return asdict(self)

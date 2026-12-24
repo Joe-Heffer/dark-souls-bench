@@ -7,7 +7,7 @@ from pathlib import Path
 
 import streamlit as st
 
-from ..report import fmt_cost, fmt_time
+from ..report import assistance_label, fmt_cost, fmt_milestones, fmt_time
 from ..results import load_campaign
 from . import RESULTS_ENV, charts, data
 
@@ -155,7 +155,7 @@ def compare(root: Path) -> None:
         st.info("No finished runs yet.")
         return
 
-    left, middle, right = st.columns(3)
+    left, middle, right, far_right = st.columns(4)
     backends = [b for b in (False, True) if any(r.simulated is b for r in finished)]
     simulated = left.selectbox(
         "Backend", backends, format_func=lambda b: "Simulator" if b else "Real game"
@@ -164,6 +164,9 @@ def compare(root: Path) -> None:
     huds = [h for h in (True, False) if any(r.show_hud is h for r in chosen)]
     hud = middle.selectbox("Track", huds, format_func=lambda h: "HUD" if h else "No HUD")
     chosen = [r for r in chosen if r.show_hud is hud]
+    helps = sorted({assistance_label(r.meta) for r in chosen})
+    help_given = far_right.selectbox("Assistance", helps)
+    chosen = [r for r in chosen if assistance_label(r.meta) == help_given]
     gauntlets = [r for r in chosen if not r.campaign and r.attempts]
     if gauntlets:
         sets = sorted(
@@ -225,13 +228,14 @@ def _campaigns(runs: list[data.Run]) -> None:
     results = [(r, c) for r in runs if (c := load_campaign(r.path)) is not None]
     if not results:
         return
-    results.sort(key=lambda x: (-x[1].bosses_defeated, sum(x[1].boss_times_s)))
+    results.sort(key=lambda x: x[1].rank_key)
     st.subheader("Campaigns (New Game)")
     st.dataframe(
         [
             {
                 "Run": r.name,
                 "Bosses defeated": c.bosses_defeated,
+                "Milestones": fmt_milestones(c.milestones),
                 "Deaths": c.deaths,
                 "Played": fmt_time(c.duration_s),
                 "Budget": fmt_time(float(r.meta.get("budget_s", 0))),
