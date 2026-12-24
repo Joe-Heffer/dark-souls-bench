@@ -13,6 +13,50 @@ Agents see the game screen (plus optional HUD numbers) and act through a virtual
 
 ---
 
+## Headline benchmark results
+
+!!! info "Placeholder results"
+    Official real-game runs are still being collected. The figures below are **placeholders** showing the planned homepage layout—replace them as published runs arrive.
+
+<div class="grid cards headline-stats" markdown>
+
+-   **Leading model**
+
+    <span class="headline-value">TBD</span>
+
+    <span class="headline-sub">Gauntlet (10 bosses)</span>
+
+-   **Best pass@1**
+
+    <span class="headline-value">&mdash;%</span>
+
+    <span class="headline-sub">95% CI: &mdash;</span>
+
+-   **Mean HP removed**
+
+    <span class="headline-value">&mdash;%</span>
+
+    <span class="headline-sub">Across all attempts</span>
+
+-   **Bosses beaten (pass@k)**
+
+    <span class="headline-value">&mdash; / 10</span>
+
+    <span class="headline-sub">At least one win</span>
+
+</div>
+
+| Rank | Model | pass@1 | Mean HP removed | Bosses beaten | Score (0–100) |
+| :--- | :--- | :---: | :---: | :---: | :---: |
+| 1 | *Model A (placeholder)* | &mdash;% | &mdash;% | &mdash; / 10 | &mdash; |
+| 2 | *Model B (placeholder)* | &mdash;% | &mdash;% | &mdash; / 10 | &mdash; |
+| 3 | *Model C (placeholder)* | &mdash;% | &mdash;% | &mdash; / 10 | &mdash; |
+
+[:octicons-arrow-right-24: Full results & leaderboard](results.md){ .md-button .md-button--primary }
+[:octicons-graph-24: Open the dashboard](results/dashboard/){ .md-button }
+
+---
+
 ## Two evaluation tracks
 
 <div class="grid cards" markdown>
