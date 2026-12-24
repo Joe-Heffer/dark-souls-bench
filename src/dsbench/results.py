@@ -13,7 +13,7 @@ results/<run_id>/
 
 A campaign run (run.json has "mode": "campaign") instead has:
   steps/, traces/, game_events/, prompts/ and final_frames/ as above, for "campaign_1"
-  events.jsonl                  boss kills and deaths (CampaignEvent per line)
+  events.jsonl                  boss kills, deaths, milestones (CampaignEvent per line)
   events/<kind>_<n>.jpg         the frame on screen at each event
   summary.json                  CampaignResult, written at the end
 

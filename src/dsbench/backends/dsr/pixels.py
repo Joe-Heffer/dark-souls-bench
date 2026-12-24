@@ -14,6 +14,11 @@ from typing import TYPE_CHECKING, Any, cast
 if TYPE_CHECKING:
     from PIL.Image import Image
 
+# Banner text runs across the screen, so gold must show in this share of the
+# columns. A bonfire's flame is just as gold but only fills a few of them.
+BANNER_COLUMNS = 20
+BANNER_SPREAD = 0.6
+
 # A bar must be lit within this fraction of its left end to count as a bar.
 BAR_START = 0.05
 
@@ -105,6 +110,17 @@ def colour_ratio(
     return hits / n if n else 0.0
 
 
+def is_banner_text(img: Image, region: Region) -> bool:
+    """Whether gold is spread across the region like text, not gathered like a flame."""
+    x0, y0, x1, y1 = region
+    step = (x1 - x0) / BANNER_COLUMNS
+    lit = sum(
+        colour_ratio(img, (x0 + i * step, y0, x0 + (i + 1) * step, y1), _is_gold) > 0.01
+        for i in range(BANNER_COLUMNS)
+    )
+    return lit >= BANNER_SPREAD * BANNER_COLUMNS
+
+
 @dataclass
 class PixelReading:
     player_hp: float
@@ -112,15 +128,18 @@ class PixelReading:
     boss_hp: float
     death_banner: bool
     victory_banner: bool
+    banner_text: bool = False  # the gold is laid out like text: a banner of some kind
 
 
 def read_pixels(img: Image, cfg: PixelConfig) -> PixelReading:
+    gold = colour_ratio(img, cfg.victory_banner, _is_gold) >= cfg.banner_ratio
     return PixelReading(
         player_hp=bar_fraction(img, cfg.player_hp, _is_player_hp),
         player_stamina=bar_fraction(img, cfg.player_stamina, _is_player_stamina),
         boss_hp=bar_fraction(img, cfg.boss_hp, _is_red),
         death_banner=colour_ratio(img, cfg.death_banner, _is_red) >= cfg.banner_ratio,
-        victory_banner=colour_ratio(img, cfg.victory_banner, _is_gold) >= cfg.banner_ratio,
+        victory_banner=gold,
+        banner_text=gold and is_banner_text(img, cfg.victory_banner),
     )
 
 

@@ -4,7 +4,8 @@ import json
 import pytest
 
 from dsbench.agents import make_agent
-from dsbench.agents.base import require_known_cost
+from dsbench.agents.base import require_known_cost, user_text
+from dsbench.agents.claude import system_prompt
 from dsbench.agents.openai import OpenAIAgent
 from dsbench.agents.openai_compat import PROVIDERS, APIClient, APIError, ChatCompletionsAgent
 from dsbench.cli import main
@@ -178,3 +179,20 @@ def test_openai_checks_before_the_run(monkeypatch):
     assert isinstance(agent, OpenAIAgent)
     assert seen[0][0] == "https://api.openai.com/v1/responses"
     assert isinstance(agent.client, APIClient)
+
+
+@pytest.mark.parametrize("assist", [True, False])
+def test_other_providers_get_the_same_assistance(easy, assist):
+    step = obs()
+    step.assist = assist
+    step.feedback = ["The view barely changed."]
+    for agent in (
+        ChatCompletionsAgent(PROVIDERS["xai"], "m", client=FakeClient({})),
+        OpenAIAgent("gpt-6-luna", client=FakeClient({})),
+    ):
+        agent.reset(easy)
+        request = agent.build_request(step)
+        system = request.get("instructions") or request["messages"][0]["content"]
+        assert system == system_prompt(False, assist)
+        content = (request.get("input") or request["messages"][1:])[0]["content"]
+        assert content[-1]["text"] == user_text(step, easy, "")

@@ -27,7 +27,7 @@ Open `http://<this computer's address>:8501` on the other device. There is no pa
 
 ## What is compared
 
-Only finished runs are compared. Real-game and simulator runs, and HUD and no-HUD runs, are never shown together, and gauntlet runs are only compared when they attempted the same bosses the same number of times. Simulator results are never benchmark results.
+Only finished runs are compared. Real-game and simulator runs, HUD and no-HUD runs, and runs with different [assistance](methodology.md#assistance), are never shown together, and gauntlet runs are only compared when they attempted the same bosses the same number of times. Simulator results are never benchmark results.
 
 Repeat runs of one agent stay separate. Pooling them would give it more attempts at each boss, and so a better chance of beating it, than an agent with one run.
 

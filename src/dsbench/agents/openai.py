@@ -13,7 +13,7 @@ from typing import Any
 from ..telemetry import jsonable
 from ..types import WAIT, AgentDecision, Observation
 from .base import DEFAULT_DECISION_TIMEOUT_S, labelled_frames
-from .claude import CAMPAIGN_PROMPT, SYSTEM_PROMPT
+from .claude import system_prompt
 from .openai_compat import (
     CHECK_TIMEOUT_S,
     ChatCompletionsAgent,
@@ -92,7 +92,7 @@ class OpenAIAgent(ChatCompletionsAgent):
         request: dict[str, Any] = {
             "model": self.model,
             "max_output_tokens": self.max_tokens,
-            "instructions": CAMPAIGN_PROMPT if self.campaign else SYSTEM_PROMPT,
+            "instructions": system_prompt(self.campaign, obs.assist),
             "input": [{"role": "user", "content": content}],
             "tools": [{"type": "function", **function}],
             "tool_choice": "required",

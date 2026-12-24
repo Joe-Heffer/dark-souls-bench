@@ -25,16 +25,19 @@ from ..telemetry import jsonable
 from ..types import (
     BOSS_ACTIONS,
     CAMPAIGN_ACTIONS,
-    CAMPAIGN_ONLY,
     WAIT,
-    ActionError,
     AgentDecision,
     GameState,
     Observation,
-    parse_actions,
 )
-from .base import DEFAULT_DECISION_TIMEOUT_S, DecisionTimeout, labelled_frames
-from .claude import CAMPAIGN_PROMPT, NOTES_LIMIT, SYSTEM_PROMPT, make_act_tool
+from .base import (
+    DEFAULT_DECISION_TIMEOUT_S,
+    DecisionTimeout,
+    labelled_frames,
+    read_act_call,
+    user_text,
+)
+from .claude import make_act_tool, system_prompt
 
 CHECK_TIMEOUT_S = 120.0  # for the checks before a run
 
@@ -213,30 +216,6 @@ def probe_observation() -> Observation:
     )
 
 
-def prompt_text(scenario: Scenario | None, notes: str, obs: Observation) -> str:
-    """The text of the user turn, which follows the screenshots."""
-    campaign = scenario is not None and scenario.mode == "campaign"
-    sc = scenario
-    lines = []
-    if sc and campaign:
-        lines.append(sc.brief)
-        st = obs.state
-        lines.append(f"Bosses defeated so far: {st.bosses_defeated}. Deaths so far: {st.deaths}.")
-    elif sc:
-        lines.append(f"Boss: {sc.name}. {sc.brief}".strip())
-    lines.append(f"Step {obs.step}. Time {obs.elapsed_s:.1f}s of {obs.time_limit_s:.0f}s.")
-    if obs.show_hud:
-        lines.append(obs.state.hud_text())
-    if campaign:
-        lines.append(f"Your notes:\n{notes}" if notes else "You have no notes yet.")
-    if obs.history:
-        lines.append("Recent actions and results:\n" + "\n".join(obs.history))
-    else:
-        lines.append("The game is starting." if campaign else "The fight is starting.")
-    lines.append("Call the act tool now.")
-    return "\n\n".join(lines)
-
-
 def _usage_dict(usage: Any) -> dict[str, int]:
     out: dict[str, int] = {}
     if not isinstance(usage, dict):
@@ -340,7 +319,7 @@ class ChatCompletionsAgent:
             "model": self.model,
             self.provider.max_tokens_field: self.max_tokens,
             "messages": [
-                {"role": "system", "content": CAMPAIGN_PROMPT if self.campaign else SYSTEM_PROMPT},
+                {"role": "system", "content": system_prompt(self.campaign, obs.assist)},
                 {"role": "user", "content": content},
             ],
             "tools": [tool],
@@ -351,7 +330,7 @@ class ChatCompletionsAgent:
         return request
 
     def prompt_text(self, obs: Observation) -> str:
-        return prompt_text(self.scenario, self.notes, obs)
+        return user_text(obs, self.scenario, self.notes)
 
     # -- acting ----------------------------------------------------------------------
 
@@ -417,16 +396,5 @@ class ChatCompletionsAgent:
                 raw = json.loads(raw)
             except json.JSONDecodeError:
                 return AgentDecision([WAIT], usage=usage, cost_usd=cost, error="invalid tool JSON")
-        try:
-            actions = parse_actions(raw.get("actions"))
-            if not self.campaign and any(a.type in CAMPAIGN_ONLY for a in actions):
-                raise ActionError("campaign-only action in a boss fight")
-        except (ActionError, AttributeError) as exc:
-            return AgentDecision(
-                [WAIT], usage=usage, cost_usd=cost, error=f"invalid actions: {exc}"
-            )
-        if self.campaign and isinstance(raw.get("notes"), str):
-            self.notes = raw["notes"][:NOTES_LIMIT]
-        return AgentDecision(
-            actions, note=str(raw.get("thought", ""))[:500], usage=usage, cost_usd=cost
-        )
+        decision, self.notes = read_act_call(raw, self.campaign, self.notes, usage, cost)
+        return decision

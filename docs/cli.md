@@ -35,6 +35,7 @@ uv run dsbench run --backend dsr --agent claude --effort low
 | `--out DIR` | `results` | Directory for run outputs. |
 | `--seed N` | `0` | Random seed (used by simulator and random agent). |
 | `--no-hud` | off | Vision-only track: hide HUD numbers from the agent. |
+| `--no-assistance` | off | Separate track: leave out the general tips, stuck notes and longer history. See [Assistance](methodology.md#assistance). |
 | `--save-frames` | off | Save every screenshot into the results folder. |
 | `--no-simulated-latency` | off | Simulator only: freeze the simulation while the agent thinks. |
 | `--model ID` | agent default | Model id, as the provider names it. Required for every model-backed agent except `claude`. |
@@ -58,7 +59,7 @@ uv run dsbench campaign --agent scripted --budget 30m
 uv run dsbench campaign --backend dsr --agent claude --model claude-haiku-5-5 --budget 2h --max-cost 20
 ```
 
-Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--decision-timeout`, `--no-fallbacks`, `--thinking-summaries`, `--dsr-config` and `--launch` options as `dsbench run`, plus:
+Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--no-assistance`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--decision-timeout`, `--no-fallbacks`, `--thinking-summaries`, `--dsr-config` and `--launch` options as `dsbench run`, plus:
 
 | Option | Default | Effect |
 |---|---|---|
@@ -79,7 +80,7 @@ Short commands for the real game. None of them needs a controller or reads the g
 
 ## `dsbench report`
 
-Generates a Markdown report and leaderboard from a results folder. Real-game and simulator runs are ranked in separate tables. Unfinished runs are listed at the end with their progress, and are not scored.
+Generates a Markdown report and leaderboard from a results folder. Real-game and simulator runs, and runs with different [assistance](methodology.md#assistance), are ranked in separate tables. Unfinished runs are listed at the end with their progress, and are not scored.
 
 ```bash
 uv run dsbench report results -o results/REPORT.md

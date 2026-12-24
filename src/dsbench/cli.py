@@ -16,9 +16,10 @@ from typing import TYPE_CHECKING
 from .agents import make_agent
 from .agents.base import DEFAULT_DECISION_TIMEOUT_S, require_known_cost
 from .agents.openai_compat import PROVIDERS
+from .assist import ASSISTANCE_VERSION
 from .backends import make_backend, make_campaign_backend
 from .dashboard import launch
-from .report import build_report
+from .report import build_report, fmt_milestone
 from .results import RunRecorder, new_run_id
 from .runner import run_campaign, run_gauntlet
 from .scenarios import DEFAULT_SCENARIOS, load_scenarios
@@ -72,6 +73,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         "scenario_definitions": [asdict(s) for s in scenarios],
         "attempts_per_boss": args.attempts,
         "show_hud": not args.no_hud,
+        "assistance": 0 if args.no_assistance else ASSISTANCE_VERSION,
         "max_steps": args.max_steps,
         "seed": args.seed,
     }
@@ -89,6 +91,7 @@ def cmd_run(args: argparse.Namespace) -> int:
                 recorder=recorder,
                 max_steps=args.max_steps,
                 show_hud=not args.no_hud,
+                assist=not args.no_assistance,
                 simulate_latency=not args.no_simulated_latency,
             )
     finally:
@@ -151,6 +154,14 @@ def _add_frame_and_timeout_options(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_assistance_option(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--no-assistance",
+        action="store_true",
+        help="leave out the general tips, stuck notes and longer history (a separate track)",
+    )
+
+
 def _wait_for_player() -> None:
     print(
         "\nCreate the standard character in the game window (Knight, no gift,\n"
@@ -194,6 +205,7 @@ def cmd_campaign(args: argparse.Namespace) -> int:
         "max_steps": args.max_steps,
         "max_cost_usd": args.max_cost,
         "show_hud": not args.no_hud,
+        "assistance": 0 if args.no_assistance else ASSISTANCE_VERSION,
         "seed": args.seed,
     }
     label = agent.describe().get("model") or args.agent
@@ -213,6 +225,7 @@ def cmd_campaign(args: argparse.Namespace) -> int:
                 max_steps=args.max_steps,
                 max_cost_usd=args.max_cost,
                 show_hud=not args.no_hud,
+                assist=not args.no_assistance,
                 simulate_latency=not args.no_simulated_latency,
             )
     finally:
@@ -223,6 +236,9 @@ def cmd_campaign(args: argparse.Namespace) -> int:
         f"\n{label} campaign{kind}: {result.bosses_defeated} boss(es) defeated, "
         f"{result.deaths} death(s) in {result.duration_s:.0f}s; ended by {result.outcome}"
     )
+    if result.milestones:
+        reached = (f"{fmt_milestone(k)} at {t:.0f}s" for k, t in result.milestones.items())
+        print(f"Milestones: {', '.join(reached)}")
     if result.error:
         print(f"Error: {result.error}")
     print(f"Results: {recorder.dir}")
@@ -420,6 +436,7 @@ def build_parser() -> argparse.ArgumentParser:
     r.add_argument("--out", default="results")
     r.add_argument("--seed", type=int, default=0)
     r.add_argument("--no-hud", action="store_true", help="vision-only: hide HUD numbers")
+    _add_assistance_option(r)
     r.add_argument("--save-frames", action="store_true")
     r.add_argument(
         "--no-simulated-latency",
@@ -451,6 +468,7 @@ def build_parser() -> argparse.ArgumentParser:
     cg.add_argument("--out", default="results")
     cg.add_argument("--seed", type=int, default=0)
     cg.add_argument("--no-hud", action="store_true", help="vision-only: hide HUD numbers")
+    _add_assistance_option(cg)
     cg.add_argument("--save-frames", action="store_true")
     cg.add_argument(
         "--no-simulated-latency",

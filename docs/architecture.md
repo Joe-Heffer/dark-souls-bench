@@ -7,6 +7,7 @@ src/dsbench/
   runner.py          gauntlet and campaign execution loops
   scoring.py         per-attempt, per-boss and gauntlet metrics
   results.py         run recording (JSONL, metadata, optional frames)
+  assist.py          general tips and stuck notes given to every agent
   telemetry.py       per-attempt metrics, environment details, trace helpers
   report.py          Markdown leaderboard generation
   dashboard/         local web dashboard (Streamlit, optional extra)

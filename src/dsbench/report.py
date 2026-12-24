@@ -22,6 +22,22 @@ def agent_label(meta: dict[str, Any]) -> str:
     return str(label)
 
 
+def assistance_label(meta: dict[str, Any]) -> str:
+    """The help the agents had. Runs with different help are never ranked together."""
+    version = meta.get("assistance")
+    if version is None:
+        return "assistance not recorded"  # from before there was any
+    return f"assistance v{version}" if version else "no assistance"
+
+
+def fmt_milestone(kind: str) -> str:
+    return kind.replace("_", " ")
+
+
+def fmt_milestones(milestones: dict[str, float]) -> str:
+    return ", ".join(f"{fmt_milestone(k)} {fmt_time(t)}" for k, t in milestones.items()) or "–"
+
+
 def fmt_cost(v: float | None) -> str:
     return "–" if v is None else f"${v:,.2f}"
 
@@ -46,22 +62,21 @@ def _campaign_section(runs: list[Run], suffix: str) -> list[str]:
             rows.append((meta, result, path))
     if not rows:
         return []
-    # More bosses first; among equals, whoever got there sooner.
-    rows.sort(key=lambda r: (-r[1].bosses_defeated, sum(r[1].boss_times_s)))
+    rows.sort(key=lambda r: r[1].rank_key)
     out = [
         f"## Campaign (New Game){suffix}",
         "",
         "Scored separately from the gauntlet: bosses defeated from a new character "
-        "within the time budget.",
+        "within the time budget. Milestones only separate runs that defeated none.",
         "",
-        "| Rank | Agent | Backend | Bosses defeated | Deaths | Played | Budget | Ended by "
-        "| p50 latency | Timeouts | Invalid steps | Cost | Run |",
-        "|---:|---|---|---:|---:|---:|---:|---|---:|---:|---:|---:|---|",
+        "| Rank | Agent | Backend | Bosses defeated | Milestones | Deaths | Played | Budget "
+        "| Ended by | p50 latency | Timeouts | Invalid steps | Cost | Run |",
+        "|---:|---|---|---:|---|---:|---:|---:|---|---:|---:|---:|---:|---|",
     ]
     for i, (meta, r, path) in enumerate(rows, 1):
         out.append(
             f"| {i} | {agent_label(meta)} | {meta.get('backend', '?')} | {r.bosses_defeated} "
-            f"| {r.deaths} | {fmt_time(r.duration_s)} "
+            f"| {fmt_milestones(r.milestones)} | {r.deaths} | {fmt_time(r.duration_s)} "
             f"| {fmt_time(float(meta.get('budget_s', 0)))} | {r.outcome} "
             f"| {r.latency_p50_s:.2f}s | {r.timeout_steps} | {r.invalid_steps} "
             f"| {fmt_cost(r.cost_usd)} | `{path.name}` |"
@@ -172,6 +187,10 @@ def build_report(root: str | Path) -> str:
             "",
         ]
     for group, suffix in ((real, ""), (simulated, " · simulator")):
-        out += _gauntlet_section(group, suffix) + _campaign_section(group, suffix)
+        # Nor are runs whose agents had different help.
+        for label in sorted({assistance_label(m) for m, _, _ in group}):
+            same = [r for r in group if assistance_label(r[0]) == label]
+            title = f"{suffix} · {label}"
+            out += _gauntlet_section(same, title) + _campaign_section(same, title)
     out += _unfinished_section([r for r in runs if run_status(r[0], r[2]) != "finished"])
     return "\n".join(out)
