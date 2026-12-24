@@ -53,7 +53,7 @@ make install   # install dependencies (uv sync --extra claude --extra dashboard)
 make check     # ruff lint/format check, strict mypy, pytest with coverage
 ```
 
-See [`CONTRIBUTING.md`](../CONTRIBUTING.md) for the full list of `make` targets, conventions and release steps, and [`CHANGELOG.md`](../CHANGELOG.md) for release history.
+See [`CONTRIBUTING.md`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/CONTRIBUTING.md) for the full list of `make` targets, conventions and release steps, and [`CHANGELOG.md`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/CHANGELOG.md) for release history.
 
 ## Status
 

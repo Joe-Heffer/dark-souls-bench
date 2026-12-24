@@ -12,7 +12,7 @@ uv run dsbench calibrate
 uv run dsbench campaign --backend dsr --agent claude --model claude-haiku-5-5 --budget 2h --max-cost 20
 ```
 
-Add `--launch` to have the harness start the game, and close it at the end. With a campaign save as well (see [`saves/README.md`](../saves/README.md)), the whole run needs nobody at the keyboard. Without one, the harness asks you to create the standard character and press Enter when you are in control.
+Add `--launch` to have the harness start the game, and close it at the end. With a campaign save as well (see [`saves/README.md`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/saves/README.md)), the whole run needs nobody at the keyboard. Without one, the harness asks you to create the standard character and press Enter when you are in control.
 
 ## Order of start-up matters: harness first, then the game
 
