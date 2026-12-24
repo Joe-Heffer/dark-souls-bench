@@ -21,6 +21,7 @@ src/dsbench/
     openai.py        OpenAI Responses API agent
     openai_compat.py Chat Completions agent and provider table
     openrouter.py    OpenRouter agent
+    openrouter_decision.py  OpenRouter agent for decision models
     scripted.py      hand-written baseline agent
     random_agent.py  uniformly random agent
   backends/

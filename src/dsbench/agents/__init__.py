@@ -37,6 +37,14 @@ def make_agent(name: str, **kwargs: Any) -> Agent:
             frames_in_context=kwargs.get("frames_in_context", 2),
             decision_timeout_s=timeout_s,
         )
+    if name == "openrouter-decision":
+        from .openrouter_decision import OpenRouterDecisionAgent
+
+        return OpenRouterDecisionAgent(
+            model=kwargs.get("model") or "",
+            frames_in_context=kwargs.get("frames_in_context", 2),
+            decision_timeout_s=timeout_s,
+        )
     if name == "openai":
         from .openai import OpenAIAgent
 

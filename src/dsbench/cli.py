@@ -28,7 +28,15 @@ if TYPE_CHECKING:
     from .backends.dsr.capture import WindowCapture
     from .backends.dsr.gamepad import Pad
 
-AGENTS = ["random", "scripted", "claude", "openai", "openrouter", *PROVIDERS]
+AGENTS = [
+    "random",
+    "scripted",
+    "claude",
+    "openai",
+    "openrouter",
+    "openrouter-decision",
+    *PROVIDERS,
+]
 # Agents that have a default model, or none at all.
 NO_MODEL_NEEDED = {"random", "scripted", "claude"}
 # Agents whose endpoint --base-url can change.
@@ -556,6 +564,8 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("--agent openai-compatible needs --base-url")
         if args.base_url and agent not in TAKES_BASE_URL:
             parser.error(f"--agent {agent} does not take --base-url")
+        if args.effort and agent == "openrouter-decision":
+            parser.error(f"--agent {agent} does not take --effort")
     if getattr(args, "launch", False) and args.backend != "dsr":
         parser.error("--launch needs --backend dsr")
     logging.basicConfig(level=logging.DEBUG if args.verbose else logging.INFO, format="%(message)s")
