@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Dark Souls Bench dashboard</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@1.15.0/build/stlite.css">
+  </head>
+  <body>
+    <noscript>The dashboard needs JavaScript. The leaderboard page works without it.</noscript>
+    <div id="root"></div>
+    <script type="module">
+      // Keep the version in step with Streamlit in uv.lock: 1.15.0 has Streamlit 1.69.0.
+      import { mount } from "https://cdn.jsdelivr.net/npm/@stlite/browser@1.15.0/build/stlite.js";
+      const site = new URL(".", window.location.href).href;
+      mount(
+        {
+          entrypoint: "dsbench/dashboard/app.py",
+          archives: ["app.zip", "overview.zip"].map((name) => ({ url: site + name, format: "zip" })),
+          env: { DSBENCH_DASHBOARD_SITE: site, DSBENCH_DASHBOARD_RESULTS: "results" },
+          streamlitConfig: { "client.toolbarMode": "viewer", "browser.gatherUsageStats": false },
+        },
+        document.getElementById("root"),
+      );
+    </script>
+  </body>
+</html>

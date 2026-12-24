@@ -11,6 +11,8 @@ The command-line tool is `dsbench`, run via `uv run dsbench <command>`. Pass `-v
 | `dsbench game` | Check on or close the real game, or keep a save as a checkpoint. |
 | `dsbench report` | Build a Markdown leaderboard from a results directory. |
 | `dsbench dashboard` | Watch runs and compare results in a browser. |
+| `dsbench publish` | Upload finished real-game runs for the website. |
+| `dsbench site` | Build the website's leaderboard and static dashboard. |
 | `dsbench calibrate` | Check screen regions against the running game. |
 | `dsbench xray` | Read the game engine's state and control the game from other programs. See [`xray.md`](xray.md). |
 
@@ -104,6 +106,23 @@ uv run dsbench dashboard results
 | `results` | `results` | Results directory to show. |
 | `--host ADDRESS` | `127.0.0.1` | Address to listen on. `0.0.0.0` lets other devices connect. |
 | `--port N` | `8501` | Port to listen on. |
+
+## `dsbench publish`
+
+Uploads finished real-game runs to the `results` release on GitHub and rebuilds the website. What it uploads is public. See [Publishing results](dashboard.md#publishing-results).
+
+```bash
+uv run dsbench publish results/<run id> results/<another run id>
+```
+
+## `dsbench site`
+
+Writes `leaderboard.md` and a static `dashboard/` for the finished runs in a results folder. `make docs` runs it as part of building the website.
+
+| Argument / option | Default | Effect |
+|---|---|---|
+| `results` | `results` | Results directory to include. |
+| `-o`, `--output DIR` | `build/results-site` | Where to write the files. |
 
 ## `dsbench calibrate`
 

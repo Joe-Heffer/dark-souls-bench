@@ -99,6 +99,6 @@ actions = steps.explode("actions")["actions"].str["type"].value_counts()
 
 The simulator writes roughly 1 to 2 kB per step, and model agents add their prompt and reply to that. `--save-frames` adds every screenshot, which is by far the largest part.
 
-API keys, computer names and save-folder paths are not recorded. Screenshots and model replies are kept as they are, so look through them before publishing a results folder.
+API keys, computer names and save-folder paths are not recorded. Screenshots and model replies are kept as they are, so look through them before [publishing a run](dashboard.md#publishing-results).
 
 `schema_version` in `run.json` changes when a field is renamed, removed or changes meaning. Runs without it are from before this format and have fewer fields; `dsbench report` still reads them.

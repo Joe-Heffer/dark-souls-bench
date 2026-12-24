@@ -84,7 +84,7 @@ strict = true
 files = ["src"]
 
 [[tool.mypy.overrides]]
-module = ["evdev.*", "pymem.*", "vgamepad.*", "mss.*", "win32gui", "win32con", "win32api", "win32process", "pandas"]
+module = ["evdev.*", "pymem.*", "vgamepad.*", "mss.*", "win32gui", "win32con", "win32api", "win32process", "pandas", "js"]
 ignore_missing_imports = true
 
 [tool.coverage.run]

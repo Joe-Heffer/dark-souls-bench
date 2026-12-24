@@ -5,6 +5,8 @@ on:
     branches: [main]
     paths:
       - "docs/**"
+      - "src/dsbench/**"
+      - "Makefile"
       - "mkdocs.yml"
       - "pyproject.toml"
       - "uv.lock"
@@ -12,6 +14,8 @@ on:
   pull_request:
     paths:
       - "docs/**"
+      - "src/dsbench/**"
+      - "Makefile"
       - "mkdocs.yml"
       - "pyproject.toml"
       - "uv.lock"
@@ -40,7 +44,22 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --group docs
-      - run: uv run mkdocs build --strict
+      # Results are release assets, never files in the repository.
+      - name: Download published results
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build/archives build/results
+          count="$(gh api --paginate "repos/${GITHUB_REPOSITORY}/releases" \
+            --jq '.[] | select(.tag_name == "results") | .assets | length')"
+          if [ "${count:-0}" -gt 0 ]; then
+            gh release download results --pattern '*.zip' --dir build/archives
+            for archive in build/archives/*.zip; do
+              unzip -q "$archive" -d build/results
+            done
+          fi
+      - name: Build the site
+        run: make docs RESULTS=build/results
       - name: Upload Pages artifact
         if: github.event_name != 'pull_request'
         uses: actions/upload-pages-artifact@v3

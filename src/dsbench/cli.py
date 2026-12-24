@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import subprocess
 import sys
 import time
 from collections.abc import Iterator
@@ -19,6 +20,7 @@ from .agents.openai_compat import PROVIDERS
 from .assist import ASSISTANCE_VERSION
 from .backends import make_backend, make_campaign_backend
 from .dashboard import launch
+from .publish import build_site, publish
 from .report import build_report, fmt_milestone, fmt_progress
 from .results import RunRecorder, new_run_id
 from .runner import run_campaign, run_gauntlet
@@ -269,6 +271,21 @@ def cmd_dashboard(args: argparse.Namespace) -> int:
     return launch(args.results, host=args.host, port=args.port)
 
 
+def cmd_publish(args: argparse.Namespace) -> int:
+    try:
+        publish([Path(run) for run in args.runs])
+    except (ValueError, OSError, subprocess.CalledProcessError) as exc:
+        raise SystemExit(f"error: {exc}") from exc
+    print("Uploaded. The website updates once the Docs workflow has finished.")
+    return 0
+
+
+def cmd_site(args: argparse.Namespace) -> int:
+    count = build_site(Path(args.results), Path(args.output))
+    print(f"Wrote {args.output} with {count} finished run(s)")
+    return 0
+
+
 def cmd_calibrate(args: argparse.Namespace) -> int:
     from .backends.dsr.backend import load_config
     from .backends.dsr.capture import WindowCapture
@@ -513,6 +530,15 @@ def build_parser() -> argparse.ArgumentParser:
     )
     d.add_argument("--port", type=int, default=8501)
     d.set_defaults(func=cmd_dashboard)
+
+    pb = sub.add_parser("publish", help="upload finished real-game runs for the website")
+    pb.add_argument("runs", nargs="+", metavar="RUN_DIR", help="e.g. results/<run id>")
+    pb.set_defaults(func=cmd_publish)
+
+    si = sub.add_parser("site", help="build the website's leaderboard and static dashboard")
+    si.add_argument("results", nargs="?", default="results")
+    si.add_argument("-o", "--output", default="build/results-site")
+    si.set_defaults(func=cmd_site)
 
     c = sub.add_parser("calibrate", help="check screen regions against the running game")
     c.add_argument("--dsr-config")

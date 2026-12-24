@@ -10,6 +10,7 @@ src/dsbench/
   assist.py          general tips and stuck notes given to every agent
   telemetry.py       per-attempt metrics, environment details, trace helpers
   report.py          Markdown leaderboard generation
+  publish.py         uploading runs and building the website's results pages
   dashboard/         local web dashboard (Streamlit, optional extra)
   xray/              engine state and outside control (not used by the benchmark)
   scenarios.py       YAML scenario loader

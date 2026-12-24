@@ -7,6 +7,7 @@ All notable changes are recorded here. The format follows
 ## [Unreleased]
 
 ### Added
+* Results on the website: a leaderboard page and the dashboard, running in the visitor's browser. `dsbench publish` uploads finished real-game runs to a GitHub release, and `dsbench site` builds the pages. No results are stored in the repository, and CI refuses files over 1 MB.
 * `openrouter-decision` agent: play with a decision model such as `typesafe/jev-1.14` through OpenRouter's Decisions API. The model answers multiple-choice questions about the screen, and the answers make one action per step.
 * Campaign progress diagnostics: best boss damage, boss encounters, longest life, deaths per hour and blocked moves, in reports, the dashboard and `summary.json`. They do not change the ranking. Not yet checked against the real game.
 * Assistance for every model, described in `docs/methodology.md`: general tips, notes when the agent seems stuck, and 20 steps of history instead of 8. `--no-assistance` turns it off. `run.json` records the version, and reports and the dashboard keep different versions apart.
