@@ -12,6 +12,7 @@ from typing import Any
 from .agents.base import Agent, require_known_cost
 from .assist import HISTORY_LEN, UNASSISTED_HISTORY_LEN, Coach
 from .backends.base import CampaignBackend, GameBackend
+from .progress import Progress
 from .results import RunRecorder
 from .scenarios import Scenario, campaign_scenario
 from .telemetry import Metrics, exception_trace, utc_now
@@ -414,6 +415,7 @@ def run_campaign(
     kills = deaths = 0
     boss_times: list[float] = []
     milestones: dict[str, float] = {}
+    progress = Progress()
     outcome, error = "max_steps", None
     step = 0
 
@@ -422,6 +424,7 @@ def run_campaign(
             state = backend.read_state()
             metrics.state(state)
             elapsed = episode.elapsed()
+            progress.state(state, elapsed)
             frame, motion_frames, observe_s = episode.observe(motion)
             for kind, total in (("boss_defeated", state.bosses_defeated), ("died", state.deaths)):
                 seen = kills if kind == "boss_defeated" else deaths
@@ -462,6 +465,9 @@ def run_campaign(
                 motion_frames=motion_frames,
                 **episode.coaching(frame),
             )
+            exploring = not state.boss_visible  # in a fight the camera follows the boss
+            if exploring and episode.coach.travelled and obs.view_change is not None:
+                progress.moved(episode.coach.blocked)
             done, after = episode.play_step(obs, observe_s)
             episode.history.append(
                 f"t={elapsed:6.1f}s {done}"
@@ -493,4 +499,5 @@ def run_campaign(
         interrupted_steps=usage.interrupted,
         metrics=metrics.to_dict(),
         milestones=milestones,
+        progress=progress.to_dict(duration),
     )
