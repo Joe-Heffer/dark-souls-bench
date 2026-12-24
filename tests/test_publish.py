@@ -96,6 +96,10 @@ def test_site_can_be_built_without_results(tmp_path):
     out = tmp_path / "site"
     assert main(["site", str(tmp_path / "missing"), "-o", str(out)]) == 0
     assert "No results have been published yet" in (out / "leaderboard.md").read_text("utf-8")
+    headline = (out / "headline.md").read_text("utf-8")
+    assert "Placeholder results" in headline
+    assert "**Best score**" in headline
+    assert "Score (0–100%)" in headline
     assert names(out / "dashboard" / "overview.zip") == set()
 
 
@@ -113,6 +117,11 @@ def test_site_has_finished_runs_only_and_forgets_removed_ones(tmp_path):
         f"results/run1/{n}" for n in ("run.json", "summary.json", "attempts.jsonl")
     }
     assert "dsbench/dashboard/app.py" in names(out / "dashboard" / "app.zip")
+    headline = (out / "headline.md").read_text("utf-8")
+    assert "Placeholder results" not in headline
+    assert "**Best score**" in headline
+    assert "100.0%" in headline
+    assert "1 / 1" in headline
     page = (out / "dashboard" / "index.html").read_text("utf-8")
     assert published.SITE_ENV in page
     assert dashboard.RESULTS_ENV in page

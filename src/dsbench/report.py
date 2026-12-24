@@ -232,3 +232,103 @@ def build_report(root: str | Path) -> str:
             out += _gauntlet_section(same, title) + _campaign_section(same, title)
     out += _unfinished_section([r for r in runs if run_status(r[0], r[2]) != "finished"])
     return "\n".join(out)
+
+
+def build_headline(root: str | Path, *, limit: int = 5) -> str:
+    """Markdown headline cards and top-models table for the docsite homepage.
+
+    Uses finished real-game gauntlet runs only (simulator runs are never benchmark results).
+    Falls back to placeholders when no finished real-game gauntlet runs exist yet.
+    """
+    rows = []
+    for path in find_runs(root):
+        meta, attempts = load_run(path)
+        if (
+            run_status(meta, path) != "finished"
+            or meta.get("backend") == "mock"
+            or is_campaign(meta)
+            or not attempts
+        ):
+            continue
+        rows.append((meta, score_gauntlet(attempts, order=meta.get("scenarios"))))
+    rows.sort(key=lambda r: (-r[1].score, -r[1].pass_at_1, -r[1].mean_damage))
+
+    if not rows:
+        return (
+            '!!! info "Placeholder results"\n'
+            "    Official real-game runs are still being collected. The figures below are "
+            "**placeholders** showing the planned homepage layout—they will be replaced "
+            "automatically as published runs arrive.\n\n"
+            '<div class="grid cards headline-stats" markdown>\n\n'
+            "-   **Leading model**\n\n"
+            '    <span class="headline-value">TBD</span>\n\n'
+            '    <span class="headline-sub">Gauntlet (10 bosses)</span>\n\n'
+            "-   **Best score**\n\n"
+            '    <span class="headline-value">&mdash;%</span>\n\n'
+            '    <span class="headline-sub">95% CI: &mdash;</span>\n\n'
+            "-   **pass@1**\n\n"
+            '    <span class="headline-value">&mdash;%</span>\n\n'
+            '    <span class="headline-sub">Share of attempts won</span>\n\n'
+            "-   **Bosses beaten (pass@k)**\n\n"
+            '    <span class="headline-value">&mdash; / 10</span>\n\n'
+            '    <span class="headline-sub">At least one win</span>\n\n'
+            "</div>\n\n"
+            "| Rank | Model | Score (0–100%) | pass@1 | Mean damage | Bosses beaten |\n"
+            "| :--- | :--- | :---: | :---: | :---: | :---: |\n"
+            "| 1 | *Model A (placeholder)* | &mdash;% | &mdash;% | &mdash;% | &mdash; / 10 |\n"
+            "| 2 | *Model B (placeholder)* | &mdash;% | &mdash;% | &mdash;% | &mdash; / 10 |\n"
+            "| 3 | *Model C (placeholder)* | &mdash;% | &mdash;% | &mdash;% | &mdash; / 10 |\n"
+        )
+
+    top_meta, top = rows[0]
+    score_sub = (
+        f"95% CI: {top.score_ci[0]:.1f}%–{top.score_ci[1]:.1f}%"
+        if top.score_ci
+        else "0–100% headline score"
+    )
+    pass_sub = (
+        f"95% CI: {top.pass_at_1_ci[0]:.0%}–{top.pass_at_1_ci[1]:.0%}"
+        if top.pass_at_1_ci
+        else "Share of attempts won"
+    )
+    boss_noun = "boss" if top.bosses_total == 1 else "bosses"
+    lines = [
+        '<div class="grid cards headline-stats" markdown>',
+        "",
+        "-   **Leading model**",
+        "",
+        f'    <span class="headline-value">{agent_label(top_meta)}</span>',
+        "",
+        f'    <span class="headline-sub">Gauntlet ({top.bosses_total} {boss_noun})</span>',
+        "",
+        "-   **Best score**",
+        "",
+        f'    <span class="headline-value">{top.score:.1f}%</span>',
+        "",
+        f'    <span class="headline-sub">{score_sub}</span>',
+        "",
+        "-   **pass@1**",
+        "",
+        f'    <span class="headline-value">{top.pass_at_1:.0%}</span>',
+        "",
+        f'    <span class="headline-sub">{pass_sub}</span>',
+        "",
+        "-   **Bosses beaten (pass@k)**",
+        "",
+        f'    <span class="headline-value">{top.bosses_beaten} / {top.bosses_total}</span>',
+        "",
+        '    <span class="headline-sub">At least one win</span>',
+        "",
+        "</div>",
+        "",
+        "| Rank | Model | Score (0–100%) | pass@1 | Mean damage | Bosses beaten |",
+        "| :--- | :--- | :---: | :---: | :---: | :---: |",
+    ]
+    for i, (meta, s) in enumerate(rows[:limit], 1):
+        lines.append(
+            f"| {i} | {agent_label(meta)} | {_fmt_score(s.score, s.score_ci)} "
+            f"| {_fmt_rate(s.pass_at_1, s.pass_at_1_ci)} "
+            f"| {_fmt_rate(s.mean_damage, s.mean_damage_ci)} "
+            f"| {s.bosses_beaten} / {s.bosses_total} |"
+        )
+    return "\n".join(lines) + "\n"
