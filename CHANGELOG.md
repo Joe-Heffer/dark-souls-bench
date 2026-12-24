@@ -8,6 +8,7 @@ All notable changes are recorded here. The format follows
 
 ### Added
 * `dsbench xray`: read the running game's engine state (characters, positions, animations, camera) and control the game from other programs over local HTTP. Never used by benchmark runs.
+* A `dsr-xray` agent skill (`.claude/skills/`) for controlling the game with `dsbench xray`.
 * `dsbench dashboard` (`dashboard` extra): a local web page for watching a run as it happens, comparing finished runs and stepping through attempts.
 * 95% intervals: Wilson for pass@1 (per boss and overall) and bootstrap for mean damage.
 * `--decision-timeout` (default 10 s): a slow model reply becomes a `wait`, counted under timeouts. Requests are no longer retried; before, one could block a fight for up to 10 minutes.

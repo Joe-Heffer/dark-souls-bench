@@ -32,6 +32,8 @@ curl localhost:8765/act --json '{"actions": [{"type": "toggle_lock_on"}, {"type"
 
 `dsbench xray serve --read-only` makes no pad and can join a game that is already running. `--port` changes the port (8765) and `--dsr-config` is as for `dsbench run`.
 
+For coding agents, `.claude/skills/dsr-xray/SKILL.md` is a skill on how to play through these requests.
+
 ## Requests
 
 | Request | Effect |
