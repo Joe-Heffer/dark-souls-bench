@@ -14,7 +14,7 @@ Runs on the `mock` backend are simulator results, not benchmark results. Filter 
 | `steps/<scenario>_<n>.jsonl` | step | Actions, game state before and after, timing, tokens, cost, the agent's note, errors. |
 | `game_events/<scenario>_<n>.jsonl` | game event | Each action performed and, on the simulator, each hit, dodge and heal. |
 | `traces/<scenario>_<n>.jsonl` | model call | The prompt text and the full reply. Model agents only, plus any agent exception. |
-| `prompts/<id>.json` | distinct prompt | System prompt and tool definitions, named by `prompt_id` in traces. |
+| `prompts/<id>.json` | distinct prompt | System prompt and tool definitions (for decision models, the questions), named by `prompt_id` in traces. |
 | `events.jsonl`, `events/` | campaign kill, death or first milestone | Time, step and screenshot (campaign only). |
 | `final_frames/<scenario>_<n>.jpg` | attempt | The screen when the attempt ended. |
 | `frames/<scenario>_<n>/<step>.jpg` | step | Every screenshot, only with `--save-frames`. |

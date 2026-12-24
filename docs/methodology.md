@@ -111,7 +111,7 @@ A second, separate track: the agent plays from a brand-new character instead of 
 3. The agent plays in real time. Dying returns the character to the last bonfire and does not end the run.
 4. The run ends at the time budget (`--budget`, default 2 hours), the step limit or the cost cap (`--max-cost`).
 
-The agent's observation is the same as in the gauntlet. It also sees running totals of bosses defeated and deaths, and model agents keep a notes scratchpad (up to 1500 characters) between steps. Empty notes in a reply keep the old ones, so a model need not spend time rewriting them.
+The agent's observation is the same as in the gauntlet. It also sees running totals of bosses defeated and deaths, and model agents keep a notes scratchpad (up to 1500 characters) between steps. Empty notes in a reply keep the old ones, so a model need not spend time rewriting them. Decision models cannot write, so their notes stay empty.
 
 **Scoring.** Bosses defeated within the budget is the headline number; ties are broken by the sum of the times of the kills (sooner is better). Runs that defeat no boss are ranked by how many milestones they reached (**bonfire lit**, **boss reached**), then by how soon. Milestones make no difference to runs with a kill. Deaths, cost, latency and invalid steps are diagnostics. Each kill, death and first milestone is logged in `events.jsonl` with the frame on screen when it was detected, so kills can be checked by eye.
 
