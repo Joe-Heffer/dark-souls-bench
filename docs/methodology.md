@@ -30,7 +30,7 @@ The game keeps running while the agent decides. Slow agents get hit. The simulat
 
 ## Assistance
 
-Every model gets the same help, in the same words. It is meant to stop a run being decided by a misread prompt or a repeated mistake, not to play the game for the model. The text is in [`assist.py`](../src/dsbench/assist.py).
+Every model gets the same help, in the same words. It is meant to stop a run being decided by a misread prompt or a repeated mistake, not to play the game for the model. The text is in [`assist.py`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/src/dsbench/assist.py).
 
 * **General tips** in the system prompt, such as that glowing orange writing on the ground is a message and not an item, and to look around when lost. There are no directions, walkthroughs or boss strategies.
 * **Stuck notes**, sent only when they apply:

@@ -66,7 +66,7 @@ Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--o
 | `--budget DURATION` | `2h` | Time budget (`90`, `90s`, `10m`, `2h`, `1h30m`). |
 | `--max-cost USD` | unset | Stop once estimated API spend reaches this amount. Refused if the model's price is not known. Replies that time out may still be billed, but their cost is not known and not counted. |
 
-With `saves/new_game.sl2` in place (see [`saves/README.md`](../saves/README.md)), a campaign with `--launch` needs nobody at the keyboard.
+With `saves/new_game.sl2` in place (see [`saves/README.md`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/saves/README.md)), a campaign with `--launch` needs nobody at the keyboard.
 
 ## `dsbench game`
 

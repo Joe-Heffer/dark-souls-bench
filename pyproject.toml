@@ -35,6 +35,7 @@ dashboard = ["altair>=5.5", "streamlit>=1.50"]
 
 [project.urls]
 Homepage = "https://github.com/Joe-Heffer/dark-souls-bench"
+Documentation = "https://joe-heffer.github.io/dark-souls-bench/"
 Issues = "https://github.com/Joe-Heffer/dark-souls-bench/issues"
 Changelog = "https://github.com/Joe-Heffer/dark-souls-bench/blob/main/CHANGELOG.md"
 
@@ -49,6 +50,9 @@ dev = [
     "pytest-cov>=5.0",
     "ruff>=0.6",
     "types-PyYAML>=6.0",
+]
+docs = [
+    "mkdocs-material>=9.5",
 ]
 
 [build-system]

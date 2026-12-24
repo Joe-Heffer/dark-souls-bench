@@ -229,3 +229,7 @@ calibration/
 
 # Local smoke-run output
 ci-results/
+
+# MkDocs build output
+site/
+

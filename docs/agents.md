@@ -8,7 +8,7 @@ Dark Souls Bench evaluates any system that implements the `Agent` protocol. All 
 |---|---|---|
 | `claude` | Claude via the Anthropic API. Defaults to `claude-opus-5-5`; configurable with `--model` and `--effort`. | `uv sync --extra claude`; `ant auth login` or `ANTHROPIC_API_KEY`. |
 | `openrouter` | Any vision-capable, tool-calling model on [OpenRouter](https://openrouter.ai). Pass its id with `--model` (required, e.g. `anthropic/claude-sonnet-5.6`; ids are listed at <https://openrouter.ai/models>). The key and model are checked before the run starts. Cost comes from OpenRouter's usage report. | No extra install; `OPENROUTER_API_KEY`. |
-| `openai` | OpenAI, through the Responses API. Cost is estimated for the models priced in [`openai.py`](../src/dsbench/agents/openai.py). | No extra install; `OPENAI_API_KEY`. |
+| `openai` | OpenAI, through the Responses API. Cost is estimated for the models priced in [`openai.py`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/src/dsbench/agents/openai.py). | No extra install; `OPENAI_API_KEY`. |
 | `gemini`, `xai`, `mistral`, `groq`, `together`, `fireworks`, `deepseek` | That provider's OpenAI-compatible Chat Completions API. | No extra install; see [Other providers](#other-providers). |
 | `openai-compatible` | Any other server with a Chat Completions API, at `--base-url`. | No extra install; `OPENAI_COMPATIBLE_API_KEY` if the server needs a key. |
 | `scripted` | Hand-written baseline (lock on, close in, attack twice, roll away, heal when low). | None. |
@@ -52,9 +52,9 @@ uv run dsbench run --agent openai-compatible --base-url http://localhost:11434/v
 
 ## Writing a custom agent
 
-1. Implement the `Agent` protocol in [`src/dsbench/agents/base.py`](../src/dsbench/agents/base.py).
-2. Register the agent in `make_agent` in [`src/dsbench/agents/__init__.py`](../src/dsbench/agents/__init__.py).
-3. Add its name to `AGENTS` in [`src/dsbench/cli.py`](../src/dsbench/cli.py).
+1. Implement the `Agent` protocol in [`src/dsbench/agents/base.py`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/src/dsbench/agents/base.py).
+2. Register the agent in `make_agent` in [`src/dsbench/agents/__init__.py`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/src/dsbench/agents/__init__.py).
+3. Add its name to `AGENTS` in [`src/dsbench/cli.py`](https://github.com/Joe-Heffer/dark-souls-bench/blob/main/src/dsbench/cli.py).
 
 Two optional attributes: `frames_in_context` (default 1) is how many screenshots per step the agent wants, passed in `Observation.motion_frames` and `frame_jpeg`; `tracks_cost = False` tells the harness that the agent cannot report its spending, so `--max-cost` is refused. Raise `TimeoutError` from `act` to record a timeout.
 `Observation.feedback` holds notes for an agent that seems stuck, and `Observation.assist` says whether to include the general tips. The built-in model agents use `user_text` and `read_act_call` (`agents/base.py`) and `system_prompt` (`agents/claude.py`), so that every model gets the same words; new model agents should too.
