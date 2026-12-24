@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -36,6 +37,22 @@ def fmt_milestone(kind: str) -> str:
 
 def fmt_milestones(milestones: dict[str, float]) -> str:
     return ", ".join(f"{fmt_milestone(k)} {fmt_time(t)}" for k, t in milestones.items()) or "–"
+
+
+def fmt_progress(progress: dict[str, Any]) -> dict[str, str]:
+    """A campaign's diagnostics as table cells, with a dash where not recorded."""
+
+    def cell(key: str, fmt: Callable[[Any], str]) -> str:
+        value = progress.get(key)
+        return "–" if value is None else fmt(value)
+
+    return {
+        "Best boss damage": cell("best_boss_damage", "{:.0%}".format),
+        "Boss encounters": cell("boss_encounters", str),
+        "Longest life": cell("longest_life_s", fmt_time),
+        "Deaths per hour": cell("deaths_per_hour", "{:.1f}".format),
+        "Blocked moves": cell("blocked_move_share", "{:.0%}".format),
+    }
 
 
 def fmt_cost(v: float | None) -> str:
@@ -81,6 +98,14 @@ def _campaign_section(runs: list[Run], suffix: str) -> list[str]:
             f"| {r.latency_p50_s:.2f}s | {r.timeout_steps} | {r.invalid_steps} "
             f"| {fmt_cost(r.cost_usd)} | `{path.name}` |"
         )
+    columns = list(fmt_progress({}))
+    out += ["", f"### Campaign progress{suffix}", ""]
+    out += ["Diagnostics only: they take no part in the ranking.", ""]
+    out += [f"| Rank | Agent | {' | '.join(columns)} | Run |"]
+    out += [f"|---:|---|{'---:|' * len(columns)}---|"]
+    for i, (meta, r, path) in enumerate(rows, 1):
+        cells = " | ".join(fmt_progress(r.progress).values())
+        out.append(f"| {i} | {agent_label(meta)} | {cells} | `{path.name}` |")
     for meta, _, path in rows:
         kills = [e for e in load_events(path) if e.kind == "boss_defeated"]
         if not kills:

@@ -19,7 +19,7 @@ from .agents.openai_compat import PROVIDERS
 from .assist import ASSISTANCE_VERSION
 from .backends import make_backend, make_campaign_backend
 from .dashboard import launch
-from .report import build_report, fmt_milestone
+from .report import build_report, fmt_milestone, fmt_progress
 from .results import RunRecorder, new_run_id
 from .runner import run_campaign, run_gauntlet
 from .scenarios import DEFAULT_SCENARIOS, load_scenarios
@@ -239,6 +239,8 @@ def cmd_campaign(args: argparse.Namespace) -> int:
     if result.milestones:
         reached = (f"{fmt_milestone(k)} at {t:.0f}s" for k, t in result.milestones.items())
         print(f"Milestones: {', '.join(reached)}")
+    shown = fmt_progress(result.progress).items()
+    print("Progress: " + ", ".join(f"{k.lower()} {v}" for k, v in shown))
     if result.error:
         print(f"Error: {result.error}")
     print(f"Results: {recorder.dir}")

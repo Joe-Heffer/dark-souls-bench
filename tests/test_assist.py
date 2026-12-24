@@ -371,5 +371,5 @@ def test_runs_with_different_help_are_ranked_apart(tmp_path, capsys, monkeypatch
     report = build_report(tmp_path)
     for label in ("assistance v1", "no assistance"):
         section = report.split(f"## Campaign (New Game) · simulator · {label}\n")[1]
-        assert "| 1 | " in section.split("\n## ")[0]
-        assert "| 2 | " not in section.split("\n## ")[0]
+        assert "\n| 1 | " in section.split("\n## ")[0]
+        assert "\n| 2 | " not in section.split("\n## ")[0]
