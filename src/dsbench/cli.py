@@ -1,8 +1,9 @@
-"""Command-line entry point: `dsbench run`, `campaign`, `report`, `dashboard` and `calibrate`."""
+"""Command-line entry point for `dsbench`: running, reporting, calibration and X-ray."""
 
 from __future__ import annotations
 
 import argparse
+import json
 import logging
 import sys
 import time
@@ -10,6 +11,7 @@ from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import asdict
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from .agents import make_agent
 from .agents.base import DEFAULT_DECISION_TIMEOUT_S, require_known_cost
@@ -19,6 +21,10 @@ from .report import build_report
 from .results import RunRecorder, new_run_id
 from .runner import run_campaign, run_gauntlet
 from .scenarios import DEFAULT_SCENARIOS, load_scenarios
+
+if TYPE_CHECKING:
+    from .backends.dsr.capture import WindowCapture
+    from .backends.dsr.gamepad import Pad
 
 AGENTS = ["random", "scripted", "claude", "openrouter"]
 
@@ -273,6 +279,94 @@ def cmd_calibrate(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_xray_state(args: argparse.Namespace) -> int:
+    from .xray.engine import GameGone, SignatureError
+    from .xray.process import GameNotFound, ReadError
+    from .xray.session import open_engine
+
+    try:
+        engine = open_engine()
+        try:
+            while True:
+                print(json.dumps(engine.snapshot().to_dict(), indent=None if args.watch else 2))
+                if not args.watch:
+                    return 0
+                sys.stdout.flush()
+                time.sleep(args.watch)
+        finally:
+            engine.mem.close()
+    except KeyboardInterrupt:
+        return 0
+    except (GameNotFound, GameGone, ReadError, SignatureError) as exc:
+        raise SystemExit(f"error: {exc}") from exc
+
+
+def cmd_xray_serve(args: argparse.Namespace) -> int:
+    from .xray.server import XrayServer
+    from .xray.session import Session
+
+    session, capture, screen = Session(), None, None
+    # The port is taken first, so that a clash is found before the game is involved.
+    try:
+        server = XrayServer(session, args.port)
+    except OSError as exc:
+        raise SystemExit(f"error: cannot listen on port {args.port}: {exc}") from exc
+    try:
+        if not args.read_only:
+            session.pad, capture = _open_controls(args.dsr_config)
+            session.focus = capture.ensure_focus
+            grab, to_jpeg = capture.grab, capture.to_jpeg
+            screen = server.screen = lambda: to_jpeg(grab())
+        session.start()
+        mode = "read-only" if screen is None else "reading and control"
+        print(
+            f"X-ray ({mode}) on http://127.0.0.1:{server.server_port}; Ctrl+C stops it", flush=True
+        )
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        session.close()
+        server.server_close()
+        if capture is not None:
+            capture.close()
+    return 0
+
+
+def _open_controls(config: str | None) -> tuple[Pad, WindowCapture]:
+    """The virtual pad and the game window, in the order the game needs."""
+    from .backends.dsr.backend import default_pad, load_config
+    from .backends.dsr.capture import WindowCapture
+    from .xray.process import find_pid
+
+    if sys.platform == "linux" and find_pid() is not None:
+        raise SystemExit(
+            "error: the game is already running, and exits if a controller is plugged in. "
+            "Close it, run this again, then launch the game; or use --read-only"
+        )
+    cfg = load_config(config)
+    pad = default_pad()
+    wait_s = float(cfg.get("window_wait_s", 0)) if sys.platform == "linux" else 0.0
+    if wait_s:
+        print(f"Virtual pad ready; launch the game now (waiting up to {wait_s:.0f}s)", flush=True)
+    try:
+        capture = WindowCapture(
+            cfg["window_title"],
+            **cfg["capture"],
+            window_class=cfg.get("window_class"),
+            wait_s=wait_s,
+            guard_focus=True,
+            refocus_after_s=0,  # the caller asked for control, so do not wait
+            focus_timeout_s=float(cfg.get("focus_timeout_s", 30)),
+        )
+    except BaseException:
+        closer = getattr(pad, "close", None)
+        if callable(closer):
+            closer()
+        raise
+    return pad, capture
+
+
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="dsbench", description=__doc__)
     p.add_argument("-v", "--verbose", action="store_true")
@@ -355,6 +449,24 @@ def build_parser() -> argparse.ArgumentParser:
     c.add_argument("--out", default="calibration")
     c.add_argument("--seconds", type=int, default=30)
     c.set_defaults(func=cmd_calibrate)
+
+    x = sub.add_parser("xray", help="read the game engine's state and control the game")
+    xsub = x.add_subparsers(dest="xray_command", required=True)
+    xs = xsub.add_parser("state", help="print the engine's state as JSON")
+    xs.add_argument(
+        "--watch",
+        type=positive_seconds,
+        metavar="INTERVAL",
+        help="keep printing, one line each time, e.g. 0.5",
+    )
+    xs.set_defaults(func=cmd_xray_state)
+    xv = xsub.add_parser("serve", help="offer state and control over HTTP on this computer")
+    xv.add_argument("--port", type=int, default=8765)
+    xv.add_argument(
+        "--read-only", action="store_true", help="no virtual pad; can join a running game"
+    )
+    xv.add_argument("--dsr-config", help="YAML overriding backends/dsr/config.yaml")
+    xv.set_defaults(func=cmd_xray_serve)
     return p
 
 

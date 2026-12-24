@@ -10,6 +10,7 @@ src/dsbench/
   telemetry.py       per-attempt metrics, environment details, trace helpers
   report.py          Markdown leaderboard generation
   dashboard/         local web dashboard (Streamlit, optional extra)
+  xray/              engine state and outside control (not used by the benchmark)
   scenarios.py       YAML scenario loader
   types.py           observations, actions and parsing
   cli.py             command-line entry point (`dsbench`)
