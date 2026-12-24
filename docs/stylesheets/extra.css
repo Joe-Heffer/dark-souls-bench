@@ -14,3 +14,27 @@
 .md-typeset .grid.cards > ul > li {
   border-radius: 0.4rem;
 }
+
+.md-typeset .headline-stats > ul {
+  grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr));
+}
+
+.md-typeset .headline-stats > ul > li {
+  border-top: 3px solid var(--md-accent-fg-color);
+}
+
+.md-typeset .headline-value {
+  display: block;
+  font-size: 1.75rem;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--md-accent-fg-color);
+  margin: 0.25rem 0;
+}
+
+.md-typeset .headline-sub {
+  display: block;
+  font-size: 0.78rem;
+  opacity: 0.75;
+}
+
