@@ -13,7 +13,8 @@ from dsbench.agents.claude import CAMPAIGN_ACT_TOOL, NOTES_LIMIT, ClaudeAgent
 from dsbench.backends import make_campaign_backend
 from dsbench.backends.mock_campaign import AREA_LENGTH, MockCampaignBackend
 from dsbench.cli import main, parse_duration
-from dsbench.report import build_report
+from dsbench.progress import Progress
+from dsbench.report import build_report, fmt_progress
 from dsbench.results import RunRecorder, load_campaign, load_events
 from dsbench.runner import run_campaign
 from dsbench.scenarios import campaign_scenario
@@ -188,6 +189,7 @@ def test_recorder_keeps_event_frames_and_report(tmp_path: Path):
     assert "## Campaign (New Game)" in report
     assert "simulator results, not benchmark results" in report
     assert "## Boss gauntlet" not in report
+    assert "### Campaign progress" in report
     assert "### Boss kills" in report
 
 
@@ -319,6 +321,56 @@ def test_claude_rejects_campaign_actions_in_boss_fights(easy):
     assert d.error
     assert "campaign-only" in d.error
     assert "interact" not in str(client.calls[0]["tools"][0]["input_schema"])
+
+
+def test_progress_counts_encounters_damage_and_lives():
+    def state(boss: float | None = None, deaths: int = 0, kills: int = 0) -> GameState:
+        return GameState(
+            1, 1, boss or 0.0, 1,
+            boss_visible=boss is not None, deaths=deaths, bosses_defeated=kills,
+        )  # fmt: skip
+
+    p = Progress()
+    p.state(state(0.1), 0)  # one stray reading counts for nothing
+    p.state(state(), 1)
+    assert (p.encounters, p.best_damage) == (0, 0.0)
+    p.state(state(1.0), 2)
+    p.state(state(0.6), 3)
+    p.state(state(0.6), 4)
+    p.state(state(), 5)  # a dropout, not a new encounter
+    p.state(state(0.6), 6)
+    p.state(state(0.6), 7)
+    assert p.encounters == 1
+    p.state(state(deaths=1), 100)
+    p.state(state(1.0, deaths=1), 101)
+    p.state(state(1.0, deaths=1), 102)
+    assert p.encounters == 2
+    assert p.best_damage == pytest.approx(0.4)
+    p.moved(True)
+    p.moved(False)
+    assert p.to_dict(150) == {
+        "boss_encounters": 2,
+        "best_boss_damage": 0.4,
+        "longest_life_s": 100,
+        "deaths_per_hour": 24.0,
+        "blocked_move_share": 0.5,
+    }
+    p.state(state(deaths=1, kills=1), 120)
+    assert p.best_damage == 1.0
+
+
+def test_progress_with_nothing_to_report():
+    empty = Progress().to_dict(0)
+    assert empty["deaths_per_hour"] is None
+    assert empty["blocked_move_share"] is None
+    assert set(fmt_progress({}).values()) == {"–"}
+
+
+def test_campaign_run_records_progress():
+    result = run_campaign(MockCampaignBackend(), make_agent("scripted"), budget_s=900)
+    assert result.progress["best_boss_damage"] == 1.0
+    assert result.progress["boss_encounters"] >= result.bosses_defeated
+    assert result.progress["blocked_move_share"] is not None
 
 
 def test_campaign_result_round_trip():

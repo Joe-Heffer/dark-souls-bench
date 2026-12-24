@@ -1,5 +1,6 @@
 """Tests for the real-game backend pieces that do not need Windows."""
 
+import pytest
 from PIL import Image, ImageDraw
 
 from dsbench.backends.dsr.backend import FightTracker, load_config
@@ -84,11 +85,31 @@ def test_pixel_bars_and_banners():
     assert not r.victory_banner
 
     fill(cfg.death_banner, 0.3, (170, 20, 20))
+    assert not read_pixels(img, cfg).death_banner  # health left, so it is scenery
+
+    fill(cfg.player_hp, 1.0, (10, 10, 10))
     assert read_pixels(img, cfg).death_banner
+
+
+@pytest.mark.parametrize(
+    "boxes",
+    [
+        [(0.24, 0.80, 0.60, 0.92)],  # red all round the bar
+        [(0.24, 0.857, 0.26, 0.866), (0.60, 0.857, 0.62, 0.866)],  # two separate patches
+    ],
+)
+def test_red_scenery_is_not_a_boss_bar(boxes):
+    cfg = PixelConfig.from_dict(load_config()["pixels"])
+    w, h = 1024, 576
+    img = Image.new("RGB", (w, h), (10, 10, 10))
+    for x0, y0, x1, y1 in boxes:
+        ImageDraw.Draw(img).rectangle([x0 * w, y0 * h, x1 * w, y1 * h], fill=(160, 15, 15))
+    assert read_pixels(img, cfg).boss_hp == 0.0
 
 
 def test_fight_tracker_win_by_bar_disappearing():
     t = FightTracker(bar_gone_frames=2)
+    t.update(PixelReading(0.8, 1.0, 0.9, False, False))
     t.update(PixelReading(0.8, 1.0, 0.05, False, False))
     assert not t.won
     t.update(PixelReading(0.8, 1.0, 0.0, False, False))
