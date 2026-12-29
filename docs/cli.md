@@ -12,6 +12,8 @@ The command-line tool is `dsbench`, run via `uv run dsbench <command>`. Pass `-v
 | `dsbench report` | Build a Markdown leaderboard from a results directory. |
 | `dsbench dashboard` | Watch runs and compare results in a browser. |
 | `dsbench publish` | Upload finished real-game runs for the website. |
+| `dsbench verify` | Check a run folder or submitted zip for missing or inconsistent records. |
+| `dsbench pack` | Check a run and zip it for submission. |
 | `dsbench site` | Build the website's leaderboard and static dashboard. |
 | `dsbench calibrate` | Check screen regions against the running game. |
 | `dsbench xray` | Read the game engine's state and control the game from other programs. See [`xray.md`](xray.md). |
@@ -41,7 +43,7 @@ uv run dsbench run --backend dsr --agent claude --effort low
 | `--save-frames` | off | Save every screenshot into the results folder. |
 | `--no-simulated-latency` | off | Simulator only: freeze the simulation while the agent thinks. |
 | `--model ID` | agent default | Model id, as the provider names it. Required for every model-backed agent except `claude`. |
-| `--effort LEVEL` | unset | `low`, `medium`, `high`, `xhigh` or `max`. Not taken by `openrouter-decision`. |
+| `--effort LEVEL` | unset (`low` for `claude`) | `low`, `medium`, `high`, `xhigh` or `max`. Not taken by `openrouter-decision`. |
 | `--frames N` | `2` | Screenshots sent per request for model agents: the current one, and others about 0.2 s apart before it. |
 | `--decision-timeout DURATION` | `10s` | Give up on a model reply after this long and wait instead. |
 | `--no-fallbacks` | off | Disable refusal fallbacks. |
@@ -61,7 +63,7 @@ uv run dsbench campaign --agent scripted --budget 30m
 uv run dsbench campaign --backend dsr --agent claude --model claude-haiku-5-5 --budget 2h --max-cost 20
 ```
 
-Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--no-assistance`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--decision-timeout`, `--no-fallbacks`, `--thinking-summaries`, `--dsr-config` and `--launch` options as `dsbench run`, plus:
+Supports the same `--agent`, `--backend`, `--max-steps` (default `100000`), `--out`, `--seed`, `--no-hud`, `--no-assistance`, `--save-frames`, `--no-simulated-latency`, `--model`, `--effort`, `--frames`, `--decision-timeout`, `--no-fallbacks`, `--base-url`, `--thinking-summaries`, `--dsr-config` and `--launch` options as `dsbench run`, plus:
 
 | Option | Default | Effect |
 |---|---|---|
@@ -72,7 +74,7 @@ With `saves/new_game.sl2` in place (see [`saves/README.md`](https://github.com/J
 
 ## `dsbench game`
 
-Short commands for the real game. None of them needs a controller or reads the game's memory.
+Short commands for the real game. None of them needs a controller or reads the game's memory. All three accept `--dsr-config PATH`.
 
 | Command | Effect |
 |---|---|
@@ -115,9 +117,14 @@ Uploads finished real-game runs to the `results` release on GitHub and rebuilds 
 uv run dsbench publish results/<run id> results/<another run id>
 ```
 
+| Argument / option | Default | Effect |
+|---|---|---|
+| `RUN_DIR ...` | *(required)* | One or more finished real-game run folders, e.g. `results/<run id>`. |
+| `--submitted-by GITHUB_USER` | unset | Check the run(s) with `verify` and list them in the separate community table. |
+
 ## `dsbench site`
 
-Writes `leaderboard.md` and a static `dashboard/` for the finished runs in a results folder. `make docs` runs it as part of building the website.
+Writes `leaderboard.md`, `headline.md` and a static `dashboard/` for the finished runs in a results folder. `make docs` runs it as part of building the website.
 
 | Argument / option | Default | Effect |
 |---|---|---|
@@ -138,6 +145,6 @@ uv run dsbench calibrate --seconds 30
 | `--out DIR` | `calibration` | Output directory for `screen.png` and `regions.png`. |
 | `--seconds N` | `30` | Duration to print live readings. |
 
-## `verify` and `pack`
+## `dsbench verify` and `dsbench pack`
 
-`dsbench verify <run folder or zip>` checks a run for missing or inconsistent records. `dsbench pack <run folder>` does the same and zips it for [submission](contribute.md).
+`dsbench verify <run folder or zip>` checks a run for missing or inconsistent records. Pass `-o` / `--out DIR` (default `submissions`) to choose where a zip is unpacked. `dsbench pack <run folder>` runs the same checks and zips the run for [submission](contribute.md).

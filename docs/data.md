@@ -8,7 +8,7 @@ Runs on the `mock` backend are simulator results, not benchmark results. Filter 
 
 | File | One row or file per | Contents |
 |---|---|---|
-| `run.json` | run | Agent and backend settings, scenario definitions, package versions, git commit, start and finish times, `status` (`running`, `finished`, `interrupted`, `failed`). |
+| `run.json` | run | Agent and backend settings, scenario definitions, package versions, git commit, start and finish times, `submitted_by` (for community runs), `status` (`running`, `finished`, `interrupted`, `failed`). |
 | `summary.json` | run | Final score, or the campaign result. |
 | `attempts.jsonl` | boss attempt | Outcome, damage, latency, tokens, cost and `metrics` (gauntlet only). |
 | `steps/<scenario>_<n>.jsonl` | step | Actions, game state before and after, timing, tokens, cost, the agent's note, errors. |

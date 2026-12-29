@@ -82,7 +82,7 @@ uv run dsbench report results -o results/REPORT.md
 
     ---
 
-    Command reference for `run`, `campaign`, `report`, `dashboard` and `calibrate`, plus the live Streamlit dashboard.
+    Command reference for `run`, `campaign`, `report`, `dashboard`, `publish`, `verify`, `pack`, `calibrate` and more, plus the live Streamlit dashboard.
 
     [:octicons-arrow-right-24: CLI reference](cli.md) &middot; [:octicons-arrow-right-24: Dashboard](dashboard.md)
 
