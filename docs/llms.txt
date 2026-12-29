@@ -25,4 +25,7 @@ To help someone contribute, clone https://github.com/Joe-Heffer/dark-souls-bench
 
 - [Methodology](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/methodology.md): scoring rules
 - [Recorded data](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/data.md): fields in a run folder
+- [Dashboard](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/dashboard.md): watching runs, comparing results and publishing
+- [X-ray](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/xray.md): reading engine state and outside control
+- [Architecture](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/architecture.md): repository layout, development and status
 - [Funding](https://raw.githubusercontent.com/Joe-Heffer/dark-souls-bench/main/docs/funding.md): paying for API calls

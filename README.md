@@ -8,7 +8,7 @@ An AI evaluation harness: can a model beat the bosses of *Dark Souls Remastered*
 
 Agents see the game screen (plus optional HUD numbers) and act through a virtual gamepad in real time—the game does not pause while the model thinks.
 
-* **Gauntlet:** ten bosses from [`scenarios/gauntlet.yaml`](scenarios/gauntlet.yaml), each from a checkpoint save at the fog gate. Headline metric: **pass@1**, the share of attempts won, with a 95% interval. Mean HP removed, bosses beaten (pass@k) and a 0–100 score are also reported.
+* **Gauntlet:** ten bosses from [`scenarios/gauntlet.yaml`](scenarios/gauntlet.yaml), each from a checkpoint save at the fog gate. Headline metric: **Score (0–100%)** (`100 × (pass@1 + mean damage) / 2`, *k*-invariant, with a 95% bootstrap interval). **pass@1**, mean HP removed and bosses beaten (pass@k) are also reported.
 * **Campaign:** a separate New Game track played for a time budget (default 2 hours), counting bosses defeated.
 
 ## Quick start (simulator)
@@ -36,7 +36,7 @@ The full documentation is published at **<https://joe-heffer.github.io/dark-soul
 |---|---|
 | [`docs/getting-started.md`](docs/getting-started.md) | Installation, simulator quick start and API credentials |
 | [`docs/agents.md`](docs/agents.md) | Built-in agents (Claude, OpenAI, Gemini, OpenRouter and other providers, plus baselines) and custom agents |
-| [`docs/cli.md`](docs/cli.md) | Commands and options for `run`, `campaign`, `report`, `dashboard` and `calibrate` |
+| [`docs/cli.md`](docs/cli.md) | Commands and options for `run`, `campaign`, `report`, `dashboard`, `publish`, `verify`, `pack`, `calibrate` and more |
 | [`docs/methodology.md`](docs/methodology.md) | Episode flow, observations, actions, scoring and campaign rules |
 | [`docs/dashboard.md`](docs/dashboard.md) | Watching runs and comparing results in a browser |
 | [`docs/xray.md`](docs/xray.md) | Reading the game engine's state and controlling the game from other programs |

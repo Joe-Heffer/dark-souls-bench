@@ -76,7 +76,7 @@ Per boss, over k attempts: pass@1 with a 95% Wilson interval, beaten (any win), 
 
 Gauntlet:
 
-* **Score (0–100%, headline)**: 100 × mean over bosses of the average attempt score, where a win scores `1` and any other attempt scores half the boss HP removed (`0.5 × damage`). Equivalently, `100 × (pass@1 + mean_damage) / 2`. It is $k$-invariant: `0%` means no damage and no wins, `0%–50%` separates partial progress without kills, `50%–100%` reflects consistent wins, and `100%` means beating every boss on every attempt.
+* **Score (0–100%, headline)**: 100 × mean over bosses of the average attempt score, where a win scores `1` and any other attempt scores half the boss HP removed (`0.5 × damage`). Equivalently, `100 × (pass@1 + mean_damage) / 2`. It is *k*-invariant: `0%` means no damage and no wins, `0%–50%` separates partial progress without kills, `50%–100%` reflects consistent wins, and `100%` means beating every boss on every attempt.
 * **pass@1**: the mean over bosses of the share of attempts won.
 * **Mean damage**: the mean over bosses of the average share of boss HP removed (1 for a win).
 * **Bosses beaten (pass@k)**: bosses beaten in any attempt.
@@ -131,7 +131,7 @@ A boss bar must be read on two steps in a row to count, and damage is the smalle
 
 A boss counts as reached once its health bar has stayed up for 2 seconds, or it has been defeated. A bonfire counts as lit when gold banner text appears with no boss fight or kill in the last 30 seconds. The gold has to be spread across the banner area, so that a flame does not count.
 
-Campaign results are reported in their own table and never combined with gauntlet scores. Report the budget along with the settings listed below.
+Campaign results are reported in their own table and never combined with gauntlet scores. Report the budget along with the settings listed under [Rules for comparable results](#rules-for-comparable-results).
 
 ## Known limitations
 

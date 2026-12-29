@@ -6,10 +6,11 @@ Dark Souls Bench gives any AI system a single, simple overview score for how wel
 
 The headline numbers are deliberately few:
 
+* **Score (0–100%)**: `100 × (pass@1 + mean damage) / 2`, *k*-invariant, with a 95% bootstrap interval. A win scores `100%` and any other attempt scores half the boss HP removed.
 * **pass@1**: the share of attempts won, averaged over the ten bosses, with a 95% interval.
 * **Mean damage**: the average fraction of boss health removed.
 
-Everything else (bosses beaten, the 0 to 100 score, deaths, latency, invalid steps, cost) is a diagnostic. See [`methodology.md`](methodology.md) for the rules.
+Everything else (bosses beaten, deaths, latency, invalid steps, cost) is a diagnostic. See [`methodology.md`](methodology.md) for the rules.
 
 Two design choices follow from this purpose:
 
@@ -26,7 +27,7 @@ The details below come from the projects' own descriptions as summarised when th
 * A containerised platform with a Gymnasium-style interface covering all 22 boss encounters in Dark Souls: Remastered.
 * Defines DSLE-5, a five-boss subset, as the recommended starting suite.
 * Reported results are poor. An expert system and an evolutionary baseline (SCOPE) each beat the Asylum Demon, with win rates of 63% and 43% at its best generation (21% pooled over all episodes). None of the five methods beat the other four DSLE-5 bosses, and PPO and DQN showed no measurable learning (at most 0.33% on the Asylum Demon, 0% elsewhere).
-* Observation: one grayscale 600 by 800 frame. Action: one of 14 discrete actions, each held for 250 ms by default. Episodes end on a win, a death or a step limit.
+* Observation: one greyscale 600 by 800 frame. Action: one of 14 discrete actions, each held for 250 ms by default. Episodes end on a win, a death or a step limit.
 * Aimed at classic RL and evolutionary agents rather than LLMs or VLMs.
 * Earlier work from the same group evolved NEAT agents to beat the Asylum Demon, with success rates up to 35%.
 
@@ -48,19 +49,19 @@ The details below come from the projects' own descriptions as summarised when th
 
 ### End-to-end completion
 
-No benchmark found at the time of writing scores an agent on finishing Dark Souls from start to end. DSLE covers boss fights only, as does this project.
+No benchmark found at the time of writing scores an agent on finishing Dark Souls from start to end. DSLE covers boss fights only; this project's main gauntlet also covers ten bosses, alongside a separate New Game campaign track played for a time budget.
 
 ## Comparison
 
 | | Dark Souls Bench | DSLE | VideoGameBench | Orak, BALROG |
 |---|---|---|---|---|
 | Game | Dark Souls Remastered | Dark Souls Remastered | 1990s titles | Various |
-| Scope | 10 bosses | 22 bosses; DSLE-5 subset | Whole games | Many games |
+| Scope | 10-boss gauntlet; separate New Game campaign track | 22 bosses; DSLE-5 subset | Whole games | Many games |
 | Intended agents | Any, through one protocol | RL and evolutionary | VLM | LLM |
 | Interface | Screenshot to high-level actions on a virtual gamepad | Gymnasium-style | Screen and controls | Mostly text or structured state |
 | Timing | Real time; pausing is a separate track | Gymnasium step loop | Real time; paused Lite track | Mostly turn-based |
-| Headline | pass@1 and mean damage | Win rate per boss | Share of game completed | Task progress |
-| Delivery | Python package, simulator, Windows backend | Containers | Not covered here | Not covered here |
+| Headline | Score (0–100%), pass@1 and mean damage | Win rate per boss | Share of game completed | Task progress |
+| Delivery | Python package, simulator, Windows and Linux (Proton/Hyprland) backends | Containers | Not covered here | Not covered here |
 
 ## Design differences
 
@@ -96,7 +97,7 @@ Three of the first five scenarios have no DSLE-5 counterpart: `taurus_demon` (2)
 
 * **Character.** This gauntlet uses a Knight levelled from soul level 9 (Asylum Demon) to 45 (Gwyn), with a weapon upgraded per boss (`saves/README.md`). I have not found DSLE's standard build in the paper's text. Its separate all-level-50 variant is a different condition.
 * **Actions.** DSLE agents choose one of 14 discrete actions, each held for 250 ms. Agents here send one to four high-level actions per step, with durations of 100 to 1500 ms.
-* **Observation.** DSLE gives a single grayscale 600 by 800 frame. Here the agent gets 1024 by 576 JPEG screenshots, optionally with HUD numbers. The `--no-hud` track is the closer match.
+* **Observation.** DSLE gives a single greyscale 600 by 800 frame. Here the agent gets 1024 by 576 JPEG screenshots, optionally with HUD numbers. The `--no-hud` track is the closer match.
 * **Termination.** DSLE ends an episode on a win, a death or a step limit. Here an attempt also ends on a per-boss time limit in seconds.
 * **Pace.** Here the game runs while the model thinks, so slow decisions cost health. DSLE executes each step as a real action against the running game, but I have not checked how it handles the time an agent spends deciding.
 * **Quelaag.** With no scenario for it, a full DSLE-5 run is not possible. Adding it would need a new checkpoint save, a scenario entry and a tuned screen region for the hazard fight.
@@ -105,7 +106,7 @@ DSLE also reports survival time and damage dealt because win rate alone hides th
 
 ## Limitations of this comparison
 
-* The real-game (Windows) backend has not yet been run against the game, so there are no published results here. Simulator scores are never benchmark results.
-* Ten bosses is a narrower suite than DSLE's 22. Four of the five DSLE-5 bosses are in this gauntlet, so a partial side-by-side is possible. See the next section.
+* The Linux (Proton/Hyprland) backend has had initial shakedown runs, but the Windows backend and full gauntlet checkpoints still need confirming, and no benchmark results have been published yet. Simulator scores are never benchmark results.
+* Ten bosses is a narrower suite than DSLE's 22. Four of the five DSLE-5 bosses are in this gauntlet, so a partial side-by-side is possible. See [Mapping to DSLE-5](#mapping-to-dsle-5) above.
 * Pixel-read state has known gaps (two-boss fights, Estus counting). See the limitations in [`methodology.md`](methodology.md).
 * A single overview score hides differences in how an agent wins. Use the diagnostic columns when two agents have similar scores.

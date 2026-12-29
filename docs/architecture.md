@@ -6,11 +6,13 @@
 src/dsbench/
   runner.py          gauntlet and campaign execution loops
   scoring.py         per-attempt, per-boss and gauntlet metrics
+  progress.py        campaign progress diagnostics
   results.py         run recording (JSONL, metadata, optional frames)
   assist.py          general tips and stuck notes given to every agent
   telemetry.py       per-attempt metrics, environment details, trace helpers
-  report.py          Markdown leaderboard generation
+  report.py          Markdown leaderboard and headline summary generation
   publish.py         uploading runs and building the website's results pages
+  verify.py          sanity checks and zip unpacking for submitted runs
   dashboard/         local web dashboard (Streamlit, optional extra)
   xray/              engine state and outside control (not used by the benchmark)
   scenarios.py       YAML scenario loader
@@ -44,7 +46,7 @@ tests/               pytest test suite
    * On each step, the backend returns an observation (screenshot, optional HUD numbers and recent history).
    * The agent returns 1 to 4 high-level actions.
    * The backend executes those actions on the simulator or virtual gamepad. It keeps recent frames to show motion, and drops the remaining actions after a big hit, a death or a win. On the real game this happens inside the gamepad's own pauses, on one thread.
-3. `scoring.py` aggregates attempt outcomes into pass@1 and mean damage with 95% intervals, bosses beaten and the 0–100 score. `report.py` turns saved runs into a Markdown report.
+3. `scoring.py` aggregates attempt outcomes into the 0–100% headline score, pass@1 and mean damage with 95% intervals, and bosses beaten. `report.py` turns saved runs into a Markdown report and homepage headline summary.
 
 See [`data.md`](data.md) for everything a run records and how to load it, and [`methodology.md`](methodology.md) for the exact episode flow, action set, scoring rules and campaign mode rules.
 

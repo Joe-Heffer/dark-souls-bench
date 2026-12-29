@@ -22,12 +22,12 @@ Open `http://<this computer's address>:8501` on the other device. There is no pa
 ## Pages
 
 * **Monitor** follows the latest run, or one you pick, and refreshes every 3 seconds. It shows progress, HP over the fight, decision latency, invalid steps, cost and the latest steps, plus the screen if the run uses `--save-frames`. It warns when a run marked as running has recorded nothing for 3 minutes, which usually means that it was killed.
-* **Compare** has the leaderboard (ranked by pass@1, then mean damage, as in `dsbench report`), a grid of runs and bosses, latency against damage, damage taken while thinking or acting (simulator only) and cost against score. Campaigns have their own table.
+* **Compare** has the leaderboard (ranked by Score (0–100%), then pass@1 and mean damage, as in `dsbench report`), a grid of runs and bosses, latency against damage, damage taken while thinking or acting (simulator only) and cost against score. Campaigns have their own table.
 * **Inspect** steps through one attempt: HP, actions, the model's reply and prompt, and screenshots.
 
 ## Publishing results
 
-The [results page](https://joe-heffer.github.io/dark-souls-bench/results/) of the website has the leaderboard and this dashboard, without the Monitor page. To add finished runs to it:
+The [results page](results.md) of the website has the leaderboard and this dashboard, without the Monitor page. To add finished runs to it:
 
 ```bash
 uv run dsbench publish results/<run id>

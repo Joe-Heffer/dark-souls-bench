@@ -62,4 +62,4 @@ Steam Cloud downloads the save again if the file is missing when the game starts
 
 ## Run log
 
-Real-game runs on this setup are shakedown runs, not comparable benchmark results, until the checkpoint saves and screen regions are confirmed (see the checklist in `setup-windows.md`).
+Real-game runs on this setup are shakedown runs, not comparable benchmark results, until the checkpoint saves and screen regions are confirmed (see the checklist in [`setup-windows.md`](setup-windows.md)).

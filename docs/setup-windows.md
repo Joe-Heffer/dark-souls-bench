@@ -7,7 +7,7 @@
 * Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```powershell
-git clone https://github.com/joe-heffer/dark-souls-bench
+git clone https://github.com/Joe-Heffer/dark-souls-bench
 cd dark-souls-bench
 uv sync --extra claude --extra windows
 ```
